@@ -4400,3 +4400,40 @@ html[data-mattabel-theme] .admin-nav-tablet > button{
  .mt-notify-team-status>span{grid-column:1/-1}
  .mt-notify-team-status button{padding:5px 3px!important;font-size:.7rem!important}
 }
+
+/* Tournament registration links: existing tournament rows/actions are unchanged. */
+.mt-stage-list-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:4px 2px 10px;border-bottom:1px solid var(--mt-border,#64748b55)}
+.mt-stage-closed-toggle{position:relative;display:inline-flex;align-items:center;gap:9px;min-height:36px;font-size:12px;cursor:pointer}
+.mt-stage-closed-toggle input{position:absolute;inset:auto 0 auto auto;width:42px;height:24px;opacity:0;cursor:pointer;margin:0}
+.mt-stage-switch-track{display:block;width:40px;height:23px;border:1px solid #718398;border-radius:20px;background:#526174;pointer-events:none;position:relative;transition:background .15s}
+.mt-stage-switch-track:after{content:'';position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:transform .15s}
+.mt-stage-closed-toggle input:checked+.mt-stage-switch-track{background:#ed850e;border-color:#ed850e}
+.mt-stage-closed-toggle input:checked+.mt-stage-switch-track:after{transform:translateX(17px)}
+.mt-stage-closed-toggle input:focus-visible+.mt-stage-switch-track{outline:2px solid #f59e0b;outline-offset:3px}
+.mt-stage-links-footer{display:flex;justify-content:center;padding-top:12px;margin-top:8px;border-top:1px solid var(--mt-border,#64748b55)}
+.mt-stage-links-button{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;min-height:40px}
+.mt-registration-links-dialog{position:fixed;inset:0;margin:auto;padding:0;width:min(680px,calc(100% - 24px));max-width:100%;max-height:min(85dvh,780px);color:inherit;background:var(--mt-card,#f8fafc);border:1px solid var(--mt-border,#64748b);border-radius:14px;box-shadow:0 12px 48px #0006;overflow:hidden}
+html[data-mattabel-theme="blu"] .mt-registration-links-dialog,html[data-mattabel-theme="dark"] .mt-registration-links-dialog,html[data-mattabel-theme="dark-oro"] .mt-registration-links-dialog{background:#12283f;color:#e5edf6}
+.mt-registration-links-dialog::backdrop{background:#0009}
+.mt-registration-links-form{display:flex;flex-direction:column;max-height:min(85dvh,780px);min-width:0}
+.mt-registration-links-header,.mt-registration-links-footer{padding:14px;flex-shrink:0}
+.mt-registration-links-header{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--mt-border,#64748b55)}
+.mt-registration-links-body{padding:12px 14px;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;min-height:0}
+.mt-registration-links-row{display:flex;flex-direction:column;gap:4px;min-width:0;padding-bottom:10px;border-bottom:1px solid var(--mt-border,#64748b55)}
+.mt-registration-links-input{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;min-width:0}
+.mt-registration-links-input input{width:100%!important;min-width:0!important;font-size:16px!important}
+.mt-registration-links-input .btn{min-height:38px;white-space:nowrap}
+.mt-registration-links-footer{border-top:1px solid var(--mt-border,#64748b55);display:flex;flex-direction:column;gap:8px}
+.mt-registration-primary,.mt-athlete-register-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#ed850e;color:#101c2d!important;font-weight:700;border-radius:8px;border:1px solid #ed850e;text-decoration:none!important;min-height:40px;padding:7px 12px;white-space:nowrap}
+.mt-registration-primary:disabled{opacity:.5;cursor:not-allowed}
+.mt-registration-primary:focus-visible,.mt-athlete-register-link:focus-visible{outline:2px solid #f59e0b;outline-offset:3px}
+.mt-athlete-stage-summary{min-width:0;flex:1 1 auto}
+.mt-athlete-registration-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.mt-athlete-register-link{font-size:13px;min-height:38px;padding:6px 12px}
+@media(max-width:640px){
+ .mt-stage-links-button{width:100%}
+ .mt-registration-links-dialog,.mt-registration-links-form{max-height:88dvh}
+ .mt-registration-links-header,.mt-registration-links-footer{padding:10px}
+ .mt-registration-links-body{padding:10px}
+ .mt-athlete-register-link{min-height:44px}
+}

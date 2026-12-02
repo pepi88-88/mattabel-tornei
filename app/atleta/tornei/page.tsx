@@ -2,9 +2,11 @@
 
 import * as React from 'react'
 import Link from 'next/link'
+import useSWR from 'swr'
+import {publicRegistrationUrl} from '../../../lib/registrationLinks'
 
 type Tour = { id: string; name: string; season_start?: string|null; season_end?: string|null }
-type Tournament = { id: string; name: string; title?: string; event_date?: string|null; archived?: boolean|null; status?: string|null; max_teams?: number|null }
+type Tournament = { id: string; name: string; title?: string; event_date?: string|null; archived?: boolean|null; status?: string|null; max_teams?: number|null; registration_url?: string|null }
 
 
 const fetcher = (url: string) => fetch(url, { cache: 'no-store' }).then(r => {
@@ -36,35 +38,10 @@ export default function AthleteTappePage(){
     })()
   },[])
 
-  // carico le tappe del tour
-  const [tappe, setTappe] = React.useState<Tournament[]>([])
-  const [loading, setLoading] = React.useState(false)
-  React.useEffect(()=>{
-    (async ()=>{
-      if (!tourId) { setTappe([]); return }
-      setLoading(true)
-      try {
-        // ⚠️ stesso endpoint della tua pagina Iscrizioni
-       const data = await fetcher(`/api/tournaments?tour_id=${tourId}`) as { items: Tournament[] }
-const all = data?.items ?? []
-
-// 🔒 mostra SOLO le tappe non chiuse (e non archiviate, se vuoi)
-const visible = all
-  .filter(tp => (tp as any).status !== 'closed')        // ← nasconde le CHIUSE
-  .filter(tp => !tp.archived)                            // ← opzionale: nasconde anche ARCHIVIATE
-
-// (opz.) ordina per data decrescente
-visible.sort((a, b) => (b.event_date ? +new Date(b.event_date) : 0) - (a.event_date ? +new Date(a.event_date) : 0))
-
-setTappe(visible)
-
-
-      } catch (e) {
-        console.error(e)
-        setTappe([])
-      } finally { setLoading(false) }
-    })()
-  },[tourId])
+  // Refresh open tournaments and registration links without changing the existing list.
+  const {data:stageData,error:stageError,isLoading:loading,mutate:refreshStages}=useSWR<{items:Tournament[]}>(tourId?'/api/tournaments?tour_id='+encodeURIComponent(tourId):null,fetcher,{refreshInterval:30000,revalidateOnFocus:true,revalidateOnReconnect:true})
+  const tappe=(stageData?.items??[]).filter(tp=>tp.status!=='closed'&&!tp.archived)
+    .sort((a,b)=>(b.event_date?+new Date(b.event_date):0)-(a.event_date?+new Date(a.event_date):0))
 
   return (
     <div className="mt-athlete-tournaments space-y-4">
@@ -94,21 +71,29 @@ setTappe(visible)
           <div className="text-sm text-neutral-500">Seleziona un tour.</div>
         ) : loading ? (
           <div className="text-sm text-neutral-500">Caricamento…</div>
+        ) : stageError&&!stageData ? (
+          <div role="alert" className="text-sm">Caricamento non riuscito. <button className="underline" onClick={()=>void refreshStages()}>Riprova</button></div>
         ) : tappe.length === 0 ? (
           <div className="text-sm text-neutral-500">Nessuna tappa disponibile per questo tour.</div>
         ) : (
           <ul className="mt-athlete-tournaments-list space-y-2">
-            {tappe.map(t => (
-             <li
+            {tappe.map(t => {
+              const registrationUrl=t.status==='open'&&!stageError?publicRegistrationUrl(t.registration_url):null
+              return <li
   key={t.id}
   className="mt-athlete-tournament-item flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 border-b border-neutral-800 py-2"
 >
-  <div className="min-w-0">
+  <div className="mt-athlete-stage-summary min-w-0">
     {/* niente truncate su mobile; da sm in su torna truncate */}
     <div className="font-medium break-words whitespace-normal sm:truncate sm:whitespace-nowrap">
       {t.name}
     </div>
-    <div className="text-xs text-neutral-500">{t.event_date ? t.event_date : 'data da definire'}</div>
+    <div className="mt-athlete-registration-line">
+      <span className="text-xs text-neutral-500">{t.event_date ? t.event_date : 'data da definire'}</span>
+      {registrationUrl&&<a className="mt-athlete-register-link" href={registrationUrl} target="_blank" rel="noopener noreferrer" aria-label={'Iscriviti al torneo '+t.name+' (Google Forms, nuova scheda)'}>
+        Iscriviti <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6H5V5h6"/></svg>
+      </a>}
+    </div>
   </div>
 
   {/* su mobile i bottoni vanno a capo e occupano tutta la riga; da sm in su tornano inline */}
@@ -130,7 +115,7 @@ setTappe(visible)
 
                 </div>
               </li>
-            ))}
+            })}
           </ul>
         )}
       </div>

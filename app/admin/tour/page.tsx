@@ -1,13 +1,16 @@
 'use client'
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
+import RegistrationLinksDialog from './RegistrationLinksDialog'
 
 const fetcher = (u: string) =>
-  fetch(u, { headers: { 'x-role': 'admin' } }).then(r => r.json())
+  fetch(u, { cache: 'no-store', headers: { 'x-role': 'admin' } }).then(async r => {if(!r.ok)throw new Error('Caricamento non riuscito');return r.json()})
 
 export default function Page(){
   const { data: tours, mutate: refreshTours } = useSWR('/api/tours', fetcher)
   const [tourId, setTourId] = useState<string>('')
+  const [showClosed,setShowClosed]=useState(false)
+  const [linksOpen,setLinksOpen]=useState(false)
 
   useEffect(()=>{
     const saved = localStorage.getItem('selectedTourId')
@@ -26,7 +29,7 @@ export default function Page(){
     localStorage.setItem('selectedTourId', id)
   }
 
-const { data: taps, mutate: refreshTaps } = useSWR(
+const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps } = useSWR(
   tourId ? `/api/tournaments?tour_id=${tourId}&include_closed=1` : null,
   fetcher
 )
@@ -50,6 +53,9 @@ const { data: taps, mutate: refreshTaps } = useSWR(
     })
     return arr
   }, [taps?.items])
+  const openTaps=tapSorted.filter((t:any)=>t.status!=='closed'&&!t.archived)
+  const shownTaps=showClosed?tapSorted:openTaps
+  const hiddenCount=tapSorted.length-openTaps.length
 
   // --- form CREAZIONE TOUR ---
   const [tName,  setTName]  = useState('2025/2026')
@@ -217,9 +223,17 @@ const { data: taps, mutate: refreshTaps } = useSWR(
 
       {/* Lista tappe */}
       <div className="mt-stage-list card p-4">
-        {tapSorted.length ? (
+        <div className="mt-stage-list-toolbar">
+          <span className="font-medium text-sm">Elenco tappe</span>
+          <label className="mt-stage-closed-toggle">
+            <span>Mostra tappe chiuse{hiddenCount>0?' ('+hiddenCount+')':''}</span>
+            <input type="checkbox" role="switch" checked={showClosed} onChange={e=>setShowClosed(e.target.checked)}/>
+            <span aria-hidden="true" className="mt-stage-switch-track"/>
+          </label>
+        </div>
+        {tapsError?<p role="alert" className="text-sm text-red-400">Caricamento tappe non riuscito. <button className="underline" onClick={()=>void refreshTaps()}>Riprova</button></p>:tapsLoading?<p className="text-sm opacity-70">Caricamento…</p>:shownTaps.length ? (
           <div className="mt-stage-rows space-y-2">
-            {tapSorted.map((tp: any) => (
+            {shownTaps.map((tp: any) => (
               <div key={tp.id} className="mt-stage-row flex items-center justify-between border-b border-neutral-800 py-2">
                 <div className="mt-stage-info">
                   <div className="font-medium">{tp.name}</div>
@@ -278,9 +292,16 @@ const { data: taps, mutate: refreshTaps } = useSWR(
             ))}
           </div>
         ) : (
-          <div className="text-neutral-400">Nessuna tappa per questo tour.</div>
+          <div className="text-neutral-400">{tapSorted.length?'Nessuna tappa aperta. Attiva Mostra tappe chiuse per consultare lo storico.':'Nessuna tappa per questo tour.'}</div>
         )}
+        <div className="mt-stage-links-footer">
+          <button type="button" className="btn mt-stage-links-button" disabled={!tourId||!taps||!!tapsError||tapsLoading} onClick={()=>setLinksOpen(true)}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8"/></svg>
+            Gestione link iscrizioni
+          </button>
+        </div>
       </div>
+      {linksOpen&&<RegistrationLinksDialog key={tourId} tourId={tourId} tourName={tours?.items?.find((t:any)=>t.id===tourId)?.name||'Tour selezionato'} stages={openTaps} onClose={()=>setLinksOpen(false)} onSaved={()=>refreshTaps()}/>}
     </div>
   )
 }
