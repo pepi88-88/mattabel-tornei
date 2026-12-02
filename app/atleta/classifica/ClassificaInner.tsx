@@ -72,11 +72,21 @@ function rankBadgeClass(rank: number) {
   }
   return 'bg-neutral-800 text-neutral-200 border border-neutral-700'
 }
-/** Gas stagionale: rapporto fra punti conquistati e massimo possibile
- * nelle sole tappe disputate. Il moltiplicatore e la legenda sono già
- * inclusi nei puntiOfBucket, quindi la percentuale è equa tra le tappe.
+/** Gas dinamico: 70% rendimento complessivo ponderato per punti massimi,
+ * 30% media dei migliori ceil(n/2) rapporti per tappa, poi radice quadrata.
+ * Nessun risultato è escluso dal rendimento complessivo. Non cambia la classifica.
  */
-function GasThermometer({ percentage }: { percentage: number | null }) {
+function calculateGas(earned: number, possible: number, performances: number[]): number | null {
+  if (!Number.isFinite(earned) || !Number.isFinite(possible) || possible <= 0 || !performances.length) return null
+  const clamp = (n: number) => Math.min(1, Math.max(0, n))
+  const overall = clamp(earned / possible)
+  const bestHalf = [...performances].sort((a, b) => b - a).slice(0, Math.ceil(performances.length / 2))
+  const bestAverage = bestHalf.reduce((sum, ratio) => sum + clamp(ratio), 0) / bestHalf.length
+  return Math.round(100 * Math.sqrt(0.7 * overall + 0.3 * bestAverage))
+}
+
+function GasThermometer({ percentage, stagesPlayed }: { percentage: number | null; stagesPlayed: number }) {
+  const confidence = stagesPlayed <= 2 ? 'Provvisorio' : stagesPlayed <= 4 ? 'In consolidamento' : 'Consolidato'
   const value = percentage == null ? 0 : Math.min(100, Math.max(0, percentage))
   const color = value < 20 ? '#701313' :
                 value < 40 ? '#a11b22' :
@@ -84,7 +94,7 @@ function GasThermometer({ percentage }: { percentage: number | null }) {
                 value < 80 ? '#ef4444' : '#ff7373'
   return (
     <div className="inline-flex items-center gap-2 min-w-[145px]"
-      title={percentage == null ? 'Nessuna tappa disputata' : `Gas: ${percentage}% del massimo ottenibile nelle tappe disputate`}>
+      title={percentage == null ? 'Nessuna tappa disputata' : `Gas: ${percentage}% · ${confidence} (${stagesPlayed} tappe). 70% rendimento complessivo + 30% media della metà migliore delle tappe, con curva morbida.`}>
       <div className="relative flex-1 h-3 rounded-full border border-red-950 bg-neutral-800/90 min-w-[90px]" aria-hidden="true">
         <span className="absolute inset-y-[1px] left-[1px] rounded-full transition-[width] duration-300"
           style={{ width: `calc((100% - 2px) * ${value / 100})`, backgroundColor: color }} />
@@ -242,24 +252,28 @@ export default function ClassificaInner() {
     return sum
   }, [stages, placementsByStage, legendSet])
 
-  // Gas = punti accumulati / punti massimi delle tappe realmente disputate.
-  // Non penalizziamo chi non ha partecipato alle altre tappe.
+  // Gas dinamico sulle sole tappe disputate; i punti stagionali restano invariati.
   const gasForPlayer = React.useCallback((pid: string) => {
     let participated = 0
     let possible = 0
     let earned = 0
+    const performances: number[] = []
     for (const st of stages) {
       const pos = placementsByStage[st.id]?.[pid] ?? 0
       const total = Number(st.total_teams || 0)
-      if (!Number.isFinite(pos) || pos < 1 || total < 1 || pos > total) continue
+      if (!Number.isFinite(pos) || !Number.isFinite(total) || pos < 1 || total < 1 || pos > total) continue
       const mult = Number(st.multiplier || 1)
       participated++
-      earned += pointsOfBucket(pos, total, mult, legendSet)
-      possible += pointsOfBucket(1, total, mult, legendSet)
+      const points = pointsOfBucket(pos, total, mult, legendSet)
+      const maximum = pointsOfBucket(1, total, mult, legendSet)
+      if (!Number.isFinite(points) || !Number.isFinite(maximum) || maximum <= 0) continue
+      earned += points
+      possible += maximum
+      performances.push(points / maximum)
     }
     return {
       stagesPlayed: participated,
-      gas: possible > 0 ? Math.round(Math.min(100, Math.max(0, earned / possible * 100))) : null,
+      gas: calculateGas(earned, possible, performances),
     }
   }, [stages, placementsByStage, legendSet])
 
@@ -350,7 +364,7 @@ export default function ClassificaInner() {
 
                 {!showStageColumns && <>
                   <th className="text-center w-[60px]">Tappe</th>
-                  <th className="text-center w-[175px] min-w-[175px]">Gas</th>
+                  <th className="text-center w-[175px] min-w-[175px]" title="Indice di rendimento: 70% tutte le tappe + 30% metà migliore, con curva morbida. Non modifica i punti.">Gas</th>
                 </>}
                 {showStageColumns && stages.map((st, idx)=>(
                  <th key={st.id} className={`min-w-[120px] align-bottom border-l border-neutral-800`}>
@@ -400,7 +414,7 @@ export default function ClassificaInner() {
 
                   {!showStageColumns && <>
                     <td className="py-2 text-center tabular-nums">{r.stagesPlayed}</td>
-                    <td className="py-2 px-3"><div className="flex justify-center"><GasThermometer percentage={r.gas} /></div></td>
+                    <td className="py-2 px-3"><div className="flex justify-center"><GasThermometer percentage={r.gas} stagesPlayed={r.stagesPlayed} /></div></td>
                   </>}
                   {showStageColumns && stages.map((st, idx2)=>{
                     const pos = placementsByStage[st.id]?.[r.player_id] ?? 0
