@@ -81,22 +81,20 @@ export default function AthleteTappePage(){
               const registrationUrl=t.status==='open'&&!stageError?publicRegistrationUrl(t.registration_url):null
               return <li
   key={t.id}
-  className="mt-athlete-tournament-item flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 border-b border-neutral-800 py-2"
+  className={"mt-athlete-tournament-item mt-athlete-stage-layout border-b border-neutral-800 py-2"+(registrationUrl?" mt-athlete-stage-has-link":"")}
 >
   <div className="mt-athlete-stage-summary min-w-0">
     {/* niente truncate su mobile; da sm in su torna truncate */}
-    <div className="font-medium break-words whitespace-normal sm:truncate sm:whitespace-nowrap">
+    <div className="mt-athlete-stage-name font-medium break-words">
       {t.name}
     </div>
-    <div className="mt-athlete-registration-line">
-      <span className="text-xs text-neutral-500">{t.event_date ? t.event_date : 'data da definire'}</span>
-      {registrationUrl&&<a className="mt-athlete-register-link" href={registrationUrl} target="_blank" rel="noopener noreferrer" aria-label={'Iscriviti al torneo '+t.name+' (Google Forms, nuova scheda)'}>
+    <span className="mt-athlete-stage-date text-xs text-neutral-500">{t.event_date ? t.event_date : 'data da definire'}</span>
+  </div>
+  {registrationUrl&&<a className="mt-athlete-register-link" href={registrationUrl} target="_blank" rel="noopener noreferrer" aria-label={'Iscriviti al torneo '+t.name+' (Google Forms, nuova scheda)'}>
         Iscriviti <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6H5V5h6"/></svg>
       </a>}
-    </div>
-  </div>
 
-  {/* su mobile i bottoni vanno a capo e occupano tutta la riga; da sm in su tornano inline */}
+  {/* Desktop: four actions on a single aligned row; mobile: registration beside date. */}
   <div className="mt-athlete-tournament-actions flex flex-wrap gap-2 sm:shrink-0">
 
                   {/* passiamo tid = tournament_id alle pagine atleta */}
