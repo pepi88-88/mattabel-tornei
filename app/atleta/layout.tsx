@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import BrandLogo from '../../components/BrandLogo'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
+import styles from './athlete-layout.module.css'
 import NavigationIcon, { type NavigationIconName } from '../../components/NavigationIcon'
 
 const ORANGE = 'rgb(240,125,0)'
@@ -53,14 +54,14 @@ export default function AthleteLayout({ children }: { children: React.ReactNode 
         className="athlete-topbar sticky top-0 z-40 bg-neutral-950/95 backdrop-blur header-shadow"
         style={{ borderBottom: '1px solid rgba(255,255,255,.06)' }}
       >
-        <div className="athlete-topline container-admin mx-auto px-4 sm:px-6 lg:px-8">
+        <div className={`athlete-topline container-admin mx-auto px-4 sm:px-6 lg:px-8 ${styles.topline}`}>
           <div className="mt-athlete-brand"><BrandLogo width={62} height={62} className="mt-header-brand-img" alt="Logo Mattabel" /></div>
           <nav aria-label="Navigazione atleta" className="athlete-navigation flex flex-wrap gap-2">
             <NavBtn href="/atleta/tornei" label={insideTournament ? "Indietro" : "Tornei attivi"} icon={insideTournament ? "back" : "tour"} />
             <NavBtn href="/atleta/classifica" label="Classifica generale" icon="ranking" />
             <ExitBtn />
           </nav>
-          <ThemeSwitcher area="atleta" />
+          <div className={styles.desktopTheme}><ThemeSwitcher area="atleta" /></div>
         </div>
         <div className="brand-strip" />
       </header>

@@ -33,11 +33,21 @@ export default function ThemeSwitcher({ area }: { area: Area }) {
     document.documentElement.dataset.mattabelArea = area
   }, [key, area, pathname])
 
+  React.useEffect(() => {
+    const sync = (event: Event) => {
+      const detail = (event as CustomEvent<{ area: Area; theme: Theme }>).detail
+      if (detail?.area === area && valid(detail.theme)) setTheme(detail.theme)
+    }
+    window.addEventListener('mattabel:theme-change', sync)
+    return () => window.removeEventListener('mattabel:theme-change', sync)
+  }, [area])
+
   const update = (next: Theme) => {
     setTheme(next)
     document.documentElement.dataset.mattabelTheme = next
     document.documentElement.dataset.mattabelArea = area
     try { localStorage.setItem(key, next) } catch {}
+    window.dispatchEvent(new CustomEvent('mattabel:theme-change', { detail: { area, theme: next } }))
   }
 
   return (

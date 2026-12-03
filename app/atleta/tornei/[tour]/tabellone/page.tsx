@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import BracketCanvas, { type Bracket as BracketType, type WinnerMap } from '../../../../../components/BracketCanvas'
+import { isGroupComplete } from '../../../../../lib/groupCompletion'
 import { parseItaPositionToken, resolveItaPosition } from '../../../../../lib/itaSources'
 import PreliminaryBracket from '../../../../../components/PreliminaryBracket'
 import AthleteBracketZoom from '../../../../../components/AthleteBracketZoom'
@@ -76,6 +77,7 @@ function lastSurnames(label: string) {
 
 /* ===== stato pubblico gironi (esteso) ===== */
 type PublicPersist = {
+  groupsCount?: number
   assign?: Record<string, string>   // "A-1" -> "ridXYZ"
   labels?: Record<string, string>   // "ridXYZ" -> "Mario / Luca"
   meta?:   Record<string, { capacity: number; format?: 'pool'|'ita'; bestOf?: 1 | 3 }>
@@ -90,81 +92,19 @@ function makeSlotResolver(
   externalResolver?: (token: string) => string | undefined,
   publicGroups?: PublicPersist | null,
 ) {
-  const gmStore = (() => {
-    try { return tId ? JSON.parse(localStorage.getItem(`gm:${tId}`) || 'null') : null }
-    catch { return null }
-  })();
-
   const basic = (raw: string): string => {
-    const token = String(raw || '').trim();
-    if (!token || token === '-' || token === '—') return '—';
-    if (token.toUpperCase() === 'BYE') return 'BYE';
-
-    // normalizza: supporta A1 / A 1 / 1A / 1 A
-    const s = token.toUpperCase().replace(/\s+/g, '');
-    const mAB = s.match(/^([A-Z])(\d{1,2})$/) || s.match(/^(\d{1,2})([A-Z])$/);
-
-    // === A1/B2/1A ===
-    if (mAB && tourId && tId) {
-      const isLetterFirst = /^[A-Z]/.test(mAB[1]);
-      const L = isLetterFirst ? mAB[1] : mAB[2];
-      const pos = Number(isLetterFirst ? mAB[2] : mAB[1]);
-
-      // 1) Classifica live dai punteggi pubblici (PRIORITÀ)
-      const byRank = nameFromGroupRankPublic(L, pos, publicGroups);
-      if (byRank) return lastSurnames(byRank);
-
-      // 2) classifica salvata (admin) in LS
-      try {
-        const raw = localStorage.getItem(`groups_rank:${tourId}:${tId}`) || localStorage.getItem(`gironi_rank_${tourId}_${tId}`);
-        if (raw) {
-          const rankByGroup: Record<string, string[]> = JSON.parse(raw);
-          const name = rankByGroup[L]?.[pos - 1];
-          if (name) return lastSurnames(name);
-        }
-      } catch {}
-
-      // 3) fallback: mapping slot pubblico (assign/labels)
-      try {
-        const rid = publicGroups?.assign?.[`${L}-${pos}`];
-        const lab = rid ? publicGroups?.labels?.[rid] : undefined;
-        if (lab) return lastSurnames(lab);
-      } catch {}
-
-      // 4) ultimo fallback: gm:<tId> dal client
-      try {
-        const rid = gmStore?.assign?.[`${L}-${pos}`];
-        const lab = rid ? gmStore?.labels?.[rid] : undefined;
-        if (lab) return lastSurnames(lab);
-      } catch {}
-
-      return token;
+    const token = String(raw || '').trim()
+    if (!token || token === '-' || token === '—') return '—'
+    if (token.toUpperCase() === 'BYE') return 'BYE'
+    const s = token.toUpperCase().replace(/\s+/g, '')
+    const mAB = s.match(/^([A-Z])(\d{1,2})$/) || s.match(/^(\d{1,2})([A-Z])$/)
+    if (mAB) {
+      const isLetterFirst = /^[A-Z]/.test(mAB[1])
+      const L = isLetterFirst ? mAB[1] : mAB[2]
+      const pos = Number(isLetterFirst ? mAB[2] : mAB[1])
+      return nameFromGroupRankPublic(L, pos, publicGroups) || '—'
     }
-
-    // === “3” → Avulsa ===
-    if (/^\d+$/.test(token) && tourId && tId) {
-      // 1) PRIMA: avulsa LIVE dai dati pubblici
-      const live = buildAvulsaPublic(publicGroups);
-      const idx = Math.max(1, Number(token)) - 1;
-      if (Array.isArray(live) && live[idx]) {
-        return live[idx]; // già in forma "cognomi brevi"
-      }
-
-      // 2) FALLBACK: LocalStorage
-      try {
-        const raw =
-          localStorage.getItem(`classifica_avulsa:${tourId}:${tId}`) ||
-          localStorage.getItem(`avulsa:${tourId}:${tId}`) ||
-          localStorage.getItem(`avulsa:${tId}`);
-       if (raw) {
-    const arr: string[] = JSON.parse(raw);
-    const nm = arr[idx];
-    // 🔴 guard aggiunto
-    if (nm && !/^slot\s*\d+$/i.test(nm)) return lastSurnames(nm);
-  }
-} catch {}
-      return token;
-    }
+    if (/^\d+$/.test(token)) return buildAvulsaPublic(publicGroups)[Number(token) - 1] || '—'
 
     // default: nessuna regola speciale
     return token;
@@ -500,9 +440,16 @@ function computeGroupRankingPublic(L: string, pub?: PublicPersist | null): TeamS
 
 
 
+function groupCompletePublic(L: string, pub?: PublicPersist | null): boolean {
+  return isGroupComplete(pub?.meta?.[L], pub?.scores?.[L], slot => {
+    const rid = pub?.assign?.[`${L}-${slot}`]
+    return Boolean(rid && pub?.labels?.[rid]?.trim())
+  })
+}
+
 function nameFromGroupRankPublic(letter: string, pos: number, pub?: PublicPersist | null): string | undefined {
   const L = String(letter || '').toUpperCase()
-  if (!/^[A-Z]$/.test(L) || !Number.isFinite(pos) || pos < 1) return
+  if (!/^[A-Z]$/.test(L) || !Number.isFinite(pos) || pos < 1 || !groupCompletePublic(L, pub)) return
   const stats = computeGroupRankingPublic(L, pub)
   const row = stats[pos - 1]
   return row?.label ? lastSurnames(row.label) : undefined
@@ -512,7 +459,10 @@ function nameFromGroupRankPublic(letter: string, pos: number, pub?: PublicPersis
 function buildAvulsaPublic(pub?: PublicPersist | null): string[] {
   if (!pub?.meta) return []
 
-  const letters = Object.keys(pub.meta).sort()
+  const letters = Number(pub.groupsCount) > 0
+    ? Array.from({ length: Number(pub.groupsCount) }, (_, i) => String.fromCharCode(65 + i))
+    : Object.keys(pub.meta).sort()
+  if (!letters.length || !letters.every(L => groupCompletePublic(L, pub))) return []
   type Row = { letter: string; pos: number; label: string; W: number; PF: number; PS: number; QP: number }
   const rows: Row[] = []
 
@@ -813,20 +763,26 @@ export default function AthleteTabellonePage() {
     return () => { cancelled = true }
   }, [tId])
 
-  // carica stato pubblico per risoluzione A1/B2/… senza dipendere dal solo localStorage
+  // Aggiorna i nomi qualificati mentre vengono inseriti i risultati dei gironi.
   useEffect(() => {
     let cancelled = false
-    if (!tId) { setPublicGroups(null); return }
-    ;(async () => {
+    let pending = false
+    setPublicGroups(null)
+    if (!tId) return
+    const refresh = async () => {
+      if (pending) return
+      pending = true
       try {
         const r = await fetch(`/api/groups/public/state?tournament_id=${encodeURIComponent(tId)}`, { cache: 'no-store' })
         const js = await r.json()
-        if (!cancelled) setPublicGroups(js?.state ?? null)
+        if (!cancelled) setPublicGroups(r.ok ? js?.state ?? null : null)
       } catch {
         if (!cancelled) setPublicGroups(null)
-      }
-    })()
-    return () => { cancelled = true }
+      } finally { pending = false }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 5000)
+    return () => { cancelled = true; window.clearInterval(timer) }
   }, [tId])
 
   // resolver per Vincente/Perdente e nomi

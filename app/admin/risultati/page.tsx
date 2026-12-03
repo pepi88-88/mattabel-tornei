@@ -14,6 +14,7 @@ import BracketCanvas, {
 import PreliminaryBracket from '../../../components/PreliminaryBracket'
 import BracketRankings from '../../../components/BracketRankings'
 import AthleteBracketZoom from '../../../components/AthleteBracketZoom'
+import { isGroupComplete, isGroupMatchComplete } from '../../../lib/groupCompletion'
 import { parseItaPositionToken, resolveItaPosition } from '../../../lib/itaSources'
 import {
   colorForLetter as colorFor,
@@ -1520,23 +1521,7 @@ useEffect(() => {
   // Evidenzia solo le coppie che hanno concluso tutte le proprie partite.
   // Per un best-of-3 bastano due set vinti: il terzo può restare vuoto.
   function matchIsCompleted(L: string, matchIdx: number): boolean {
-    const bestOf = bestOfOf(L)
-    const need = setsToWin(bestOf)
-    const rows = scores[L] ?? []
-    let wonA = 0
-    let wonB = 0
-    for (let si = 0; si < bestOf; si++) {
-      if (wonA >= need || wonB >= need) return true
-      const row = rows[matchIdx * bestOf + si]
-      const rawA = String(row?.a ?? '').trim()
-      const rawB = String(row?.b ?? '').trim()
-      if (!rawA || !rawB) return false
-      const a = Number(rawA), b = Number(rawB)
-      if (!Number.isFinite(a) || !Number.isFinite(b) || a === b || a < 0 || b < 0) return false
-      if (a > b) wonA++
-      else wonB++
-    }
-    return wonA >= need || wonB >= need
+    return isGroupMatchComplete(scores[L] ?? [], matchIdx, bestOfOf(L))
   }
 
   function matchProgressFor(L: string): Record<number, { played: number; total: number }> {
@@ -1551,6 +1536,12 @@ useEffect(() => {
     }
     return progress
   }
+
+  const groupComplete = (L: string) => isGroupComplete(store?.meta?.[L], scores[L], slot => {
+    const rid = store?.assign?.[`${L}-${slot}`]
+    return Boolean(rid && store?.labels?.[rid]?.trim())
+  })
+  const allGroupsComplete = Boolean(store && letters.length && letters.every(groupComplete))
 
   type AvulsaRow = { letter:string; pos:number; label:string; W:number; PF:number; PS:number; QP:number; completed:boolean; played:number; total:number }
   const avulsa: AvulsaRow[] = useMemo(() => {
@@ -1573,11 +1564,11 @@ useEffect(() => {
   // 1) groups_rank:{tour}:{tappa}  -> { A:[...], B:[...], ... }
   const rankByGroup: Record<string, string[]> = {}
   for (const L of letters) {
-    rankByGroup[L] = computeStatsFor(L).map(r => r.label)
+    rankByGroup[L] = groupComplete(L) ? computeStatsFor(L).map(r => r.label) : []
   }
 
   // 2) classifica_avulsa:{tour}:{tappa} -> [ ...labels in ordine ]
-  const avulsaArr = avulsa.map(r => r.label)
+  const avulsaArr = allGroupsComplete ? avulsa.map(r => r.label) : []
 
   try {
     localStorage.setItem(`groups_rank:${tourId}:${tId}`, JSON.stringify(rankByGroup))
@@ -1619,7 +1610,7 @@ const [itaScoresById, setItaScoresById] = useState<Record<string, ItaScore[]>>({
 
       function nameFromGroupRank(letter: string, pos: number): string | undefined {
   const L = String(letter || '').toUpperCase()
-  if (!/^[A-Z]$/.test(L) || !Number.isFinite(pos) || pos < 1) return
+  if (!/^[A-Z]$/.test(L) || !Number.isFinite(pos) || pos < 1 || !groupComplete(L)) return
   // usa la classifica del girone calcolata in pagina (computeStatsFor)
   const row = computeStatsFor(L)[pos - 1]
   if (!row?.label) return
@@ -1630,9 +1621,7 @@ const [itaScoresById, setItaScoresById] = useState<Record<string, ItaScore[]>>({
 // Resolver completo: Winner/Loser -> A1/B2 (anche "1A", con spazi, minuscole) -> Avulsa(1..N) -> Fallback
 const resolveToken = useMemo(() => {
   const winLose = makeExternalResolver(brackets, winnersById, tourId, tId)
-  const slotBase = makeSlotResolver(tourId, tId, winLose)
-
-  const avulsaNames: string[] = avulsa.map(r => r.label)
+  const avulsaNames: string[] = allGroupsComplete ? avulsa.map(r => r.label) : []
 
   const parseGroupToken = (raw: string): { letter: string; pos: number } | null => {
     const s = String(raw || '').trim().toUpperCase()
@@ -1643,51 +1632,29 @@ const resolveToken = useMemo(() => {
     return null
   }
 
-  const resolveGroupOrAvulsaNow = (maybe: string): string | undefined => {
-    if (!maybe) return undefined
-    // prova girone live
-    const gp = parseGroupToken(maybe)
-    if (gp) {
-      const nm = nameFromGroupRank(gp.letter, gp.pos) // usa computeStatsFor live
-      if (nm) return nm
+  const resolveBase = (raw: string): string => {
+    const token = String(raw || '').trim()
+    if (!token || token === '-' || token === '—') return '—'
+    if (token.toUpperCase() === 'BYE') return 'BYE'
+    const selected = winLose(token) || token
+    const gp = parseGroupToken(selected)
+    if (gp) return nameFromGroupRank(gp.letter, gp.pos) || '—'
+    if (/^\d+$/.test(selected)) {
+      const name = avulsaNames[Number(selected) - 1]
+      return name ? lastSurnames(name) : '—'
     }
-    // prova avulsa live
-    if (/^\d+$/.test(maybe)) {
-      const idx = Math.max(1, Number(maybe)) - 1
-      const nm = avulsaNames[idx]
-      if (nm) return lastSurnames(nm)
-    }
-    return undefined
+    return selected
   }
 
   return (raw: string): string => {
     const token = String(raw || '').trim()
-    if (!token) return '—'
-
-    // 1) numero avulsa diretto
-    if (/^\d+$/.test(token)) {
-      const nm = resolveGroupOrAvulsaNow(token)
-      if (nm) return nm
+    if (parseItaPositionToken(token)) {
+      const name = resolveItaPosition(token, brackets, itaScoresById, resolveBase)
+      return name ? lastSurnames(name) || '—' : token
     }
-
-    // 2) A1/B2/1A ecc diretto
-    const gp = parseGroupToken(token)
-    if (gp) {
-      const nm = nameFromGroupRank(gp.letter, gp.pos)
-      if (nm) return nm
-    }
-
-    // 3) fallback standard (Winner/Loser -> A1) + post-risoluzione ULTERIORE
-    const itaRef=parseItaPositionToken(token)
-    if(itaRef) return lastSurnames(resolveItaPosition(token,brackets,itaScoresById,raw=>{
-      const name=resolveGroupOrAvulsaNow(raw)
-      return name || slotBase(raw)
-    }) || token)
-    const out = slotBase(token) // può restituire A1/B2 ecc (o già un nome)
-    const nm = resolveGroupOrAvulsaNow(out)
-    return nm ?? out
+    return resolveBase(token)
   }
-}, [brackets, winnersById, tourId, tId, avulsa, itaScoresById])
+}, [brackets, winnersById, tourId, tId, avulsa, itaScoresById, store, scores, allGroupsComplete])
 
  useEffect(() => {
   const request = ++bracketsRequestRef.current

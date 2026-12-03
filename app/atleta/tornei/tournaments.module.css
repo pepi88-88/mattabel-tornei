@@ -99,3 +99,18 @@
   .meta { align-items: flex-start; gap: 5px 8px; }
   .action { font-size: 13px; min-height: 44px; }
 }
+
+.toolbar { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.tourPicker { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tourLabel { font-size: 14px; opacity: .75; }
+.mobileTheme { display: none; }
+@media (max-width: 767px) {
+  .toolbar { align-items: center; }
+  .tourPicker { flex: 1; }
+  .tourPicker select { width: 100%; min-width: 0; height: 38px; font-size: 13px !important; text-overflow: ellipsis; }
+  .tourLabel { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+  .mobileTheme { display: block; flex-shrink: 0; }
+  .mobileTheme :global(.mattabel-theme-picker) { border: 0 !important; padding: 0 !important; }
+  .mobileTheme :global(.mattabel-theme-label) { display: none; }
+  .mobileTheme :global(.mattabel-theme-picker) select { width: 76px; height: 38px; font-size: 12px; padding-inline: 5px; }
+}

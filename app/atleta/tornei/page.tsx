@@ -5,6 +5,7 @@ import Link from 'next/link'
 import useSWR from 'swr'
 import { publicRegistrationUrl } from '../../../lib/registrationLinks'
 import styles from './tournaments.module.css'
+import ThemeSwitcher from '../../../components/ThemeSwitcher'
 
 type Tour = { id: string; name: string; season_start?: string|null; season_end?: string|null }
 type Phase = 'registration' | 'groups' | 'live'
@@ -82,10 +83,10 @@ export default function AthleteTappePage() {
   const tappe = data?.items ?? []
 
   return <div className="mt-athlete-tournaments space-y-4">
-    <h1 className="mt-athlete-page-title text-xl font-semibold">Tappe attive</h1>
-    <div className="flex items-end gap-2">
-      <div className="flex flex-col gap-1 min-w-0">
-        <label htmlFor="athlete-tour" className="text-sm text-neutral-400">Tour</label>
+    <h1 className="sr-only">Tornei attivi</h1>
+    <div className={styles.toolbar}>
+      <div className={styles.tourPicker}>
+        <label htmlFor="athlete-tour" className={styles.tourLabel}>Tour</label>
         <select id="athlete-tour" className="input max-w-full" value={tourId}
           onChange={e => { setTourId(e.target.value); localStorage.setItem('selectedTourId', e.target.value) }}>
           {tours.map(tr => <option key={tr.id} value={tr.id}>
@@ -93,6 +94,7 @@ export default function AthleteTappePage() {
           </option>)}
         </select>
       </div>
+      <div className={styles.mobileTheme}><ThemeSwitcher area="atleta" /></div>
     </div>
     <div className="mt-athlete-tournament-list card p-4">
       {!tourId ? <div className="text-sm text-neutral-500">Seleziona un tour.</div>

@@ -1,0 +1,12 @@
+.desktopTheme { flex-shrink: 0; }
+@media (max-width: 767px) {
+  :global(.mt-athlete-shell) .topline:global(.athlete-topline) {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
+    padding: 6px 9px !important;
+  }
+  .topline :global(.mt-athlete-brand),
+  .desktopTheme { display: none !important; }
+  .topline :global(.athlete-navigation) { order: 0; }
+}
