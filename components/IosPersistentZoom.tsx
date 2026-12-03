@@ -25,7 +25,11 @@ export default function IosPersistentZoom(){
     // Welcome and Staff login must never inherit the Staff content zoom.
     if(!pathname?.startsWith('/admin')&&!pathname?.startsWith('/atleta'))return
 
-    const content=document.getElementById('mattabel-main-content')
+    // The athlete header lives inside the root main, so zoom only its page
+    // content. Otherwise zoom also scales the sticky bar and its safe area.
+    const content=pathname.startsWith('/atleta')
+      ? document.querySelector<HTMLElement>('.mt-athlete-main')
+      : document.getElementById('mattabel-main-content')
     if(!content)return
     let zoom=1
     try{

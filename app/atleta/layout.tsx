@@ -48,10 +48,10 @@ export default function AthleteLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname()
   const insideTournament = pathname?.startsWith('/atleta/tornei/') && pathname !== '/atleta/tornei/'
   return (
-    <div className="mt-athlete-shell min-h-screen flex flex-col">
+    <div className={`mt-athlete-shell min-h-screen flex flex-col ${styles.shell}`}>
       {/* Header sticky identico allo staff */}
       <header
-        className="athlete-topbar sticky top-0 z-40 bg-neutral-950/95 backdrop-blur header-shadow"
+        className={`athlete-topbar sticky top-0 z-40 bg-neutral-950/95 backdrop-blur header-shadow ${styles.topbar}`}
         style={{ borderBottom: '1px solid rgba(255,255,255,.06)' }}
       >
         <div className={`athlete-topline container-admin mx-auto px-4 sm:px-6 lg:px-8 ${styles.topline}`}>

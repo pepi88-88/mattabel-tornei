@@ -10,3 +10,18 @@
   .desktopTheme { display: none !important; }
   .topline :global(.athlete-navigation) { order: 0; }
 }
+
+/* In the installed iOS app, reserve the safe area in normal layout flow.
+   An offset on a sticky header alone moves it over the first content row. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    :global(#mattabel-main-content):has(> .shell) {
+      padding-top: 0 !important;
+    }
+    .shell .topbar:global(.athlete-topbar) {
+      top: 0 !important;
+      padding-top: env(safe-area-inset-top, 0px);
+      flex-shrink: 0;
+    }
+  }
+}
