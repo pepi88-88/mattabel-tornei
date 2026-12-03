@@ -1,18 +1,9 @@
 import { NextResponse } from 'next/server'
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { publicRegistrationUrl } from '../../../../lib/registrationLinks'
+import { tournamentHasStarted } from '../../../../lib/athleteTournamentPhase'
 
 export const dynamic = 'force-dynamic'
-
-function hasPlayedSet(scores: unknown): boolean {
-  if (!scores || typeof scores !== 'object') return false
-  return Object.values(scores).some(rows => Array.isArray(rows) && rows.some(row => {
-    const a = row?.a, b = row?.b
-    return a != null && b != null && String(a).trim() !== '' && String(b).trim() !== ''
-      && Number.isFinite(Number(a)) && Number.isFinite(Number(b))
-      && Number(a) >= 0 && Number(b) >= 0 && Number(a) !== Number(b)
-  }))
-}
 
 export async function GET(req: Request) {
   const tourId = new URL(req.url).searchParams.get('tour_id')?.trim()
@@ -27,11 +18,11 @@ export async function GET(req: Request) {
       .order('created_at', { ascending: true })
     if (tournaments.error) throw tournaments.error
     const active = (tournaments.data ?? []).filter(t => !t.archived)
-    if (!active.length) return NextResponse.json({ items: [] })
+    if (!active.length) return NextResponse.json({ items: [] }, { headers: { 'Cache-Control': 'no-store' } })
     const ids = active.map(t => t.id)
 
     const [groups, brackets] = await Promise.all([
-      db.from('group_states').select('tournament_id, scores:state->scores').in('tournament_id', ids).eq('is_public', true),
+      db.from('group_states').select('tournament_id, is_public, times:state->times').in('tournament_id', ids),
       db.from('bracket_states').select('tournament_id').in('tournament_id', ids).eq('is_public', true),
     ])
     if (groups.error) throw groups.error
@@ -41,11 +32,11 @@ export async function GET(req: Request) {
 
     const items = await Promise.all(active.map(async t => {
       const group = groupById.get(t.id)
-      const groupsPublic = !!group
+      const groupsPublic = group?.is_public === true
       const bracketsPublic = bracketIds.has(t.id)
       const online = groupsPublic || bracketsPublic
-      const phase = bracketsPublic || hasPlayedSet(group?.scores)
-        ? 'live' : groupsPublic ? 'groups' : 'registration'
+      const phase = tournamentHasStarted(t.event_date, group?.times)
+        ? 'live' : online ? 'groups' : 'registration'
       let registrationsCount: number | null = null
       if (!online) {
         const result = await db.from('registrations')

@@ -67,8 +67,18 @@ export default function AthleteTappePage() {
 
   const { data, error, isLoading, mutate } = useSWR<{items:Tournament[]}>(
     tourId ? '/api/tournaments/athlete?tour_id=' + encodeURIComponent(tourId) : null,
-    fetcher, { refreshInterval: 30000, revalidateOnFocus: true, revalidateOnReconnect: true }
+    fetcher, { refreshInterval: 5000, focusThrottleInterval: 0, dedupingInterval: 1000, revalidateOnFocus: true, revalidateOnReconnect: true }
   )
+  // Standalone iOS and restored tabs may not emit a normal window focus.
+  React.useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') void mutate() }
+    window.addEventListener('pageshow', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('pageshow', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [mutate])
   const tappe = data?.items ?? []
 
   return <div className="mt-athlete-tournaments space-y-4">
@@ -91,7 +101,8 @@ export default function AthleteTappePage() {
         : !tappe.length ? <div className="text-sm text-neutral-500">Nessuna tappa disponibile per questo tour.</div>
         : <ul className={styles.list}>
           {tappe.map(t => {
-            const url = t.phase === 'registration' ? publicRegistrationUrl(t.registration_url) : null
+            const online = t.groupsPublic || t.bracketsPublic
+            const url = !online ? publicRegistrationUrl(t.registration_url) : null
             const base = `/atleta/tornei/${encodeURIComponent(tourId)}`
             const query = `?tid=${encodeURIComponent(t.id)}&tname=${encodeURIComponent(t.name)}`
             return <li key={t.id} className={styles.tournament}>
@@ -103,7 +114,7 @@ export default function AthleteTappePage() {
                     <span className={styles.status} data-phase={t.phase}>
                       <span className={styles.dot} aria-hidden="true"/>{phaseLabels[t.phase]}
                     </span>
-                    {t.phase === 'registration' && t.registrationsCount !== null &&
+                    {!online && t.registrationsCount !== null &&
                       <span className={styles.count}>
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg>
                         {t.registrationsCount} {t.registrationsCount === 1 ? 'coppia iscritta' : 'coppie iscritte'}
@@ -112,7 +123,7 @@ export default function AthleteTappePage() {
                 </div>
               </div>
               <div className={styles.actions}>
-                {t.phase === 'registration' && <>
+                {!online && <>
                   <Link className={styles.action} href={base + '/iscritti' + query}>Iscritti</Link>
                   {url && <a className={`${styles.action} ${styles.primary}`} href={url} target="_blank" rel="noopener noreferrer"
                     aria-label={'Iscriviti al torneo ' + t.name + ' (Google Forms, nuova scheda)'}>

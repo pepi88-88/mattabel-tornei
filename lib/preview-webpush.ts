@@ -3,7 +3,7 @@ import {notificationsEnabled} from './superadmin-session'
 import {createECDH,createPrivateKey,createCipheriv,hkdfSync,randomBytes,sign} from 'node:crypto'
 export function pushConfig(){
  const publicKey=process.env.PREVIEW_VAPID_PUBLIC_KEY||'',privateKey=process.env.PREVIEW_VAPID_PRIVATE_KEY||''
- return {publicKey,privateKey,enabled:notificationsEnabled()&&!!publicKey&&!!privateKey}
+ return {publicKey,privateKey,enabled:(notificationsEnabled()||(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='preview/athlete-tournament-cards'))&&!!publicKey&&!!privateKey}
 }
 export function allowedEndpoint(value:string){
  try{
