@@ -3,31 +3,58 @@
 import * as React from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import {publicRegistrationUrl} from '../../../lib/registrationLinks'
+import { publicRegistrationUrl } from '../../../lib/registrationLinks'
+import styles from './tournaments.module.css'
 
 type Tour = { id: string; name: string; season_start?: string|null; season_end?: string|null }
-type Tournament = { id: string; name: string; title?: string; event_date?: string|null; archived?: boolean|null; status?: string|null; max_teams?: number|null; registration_url?: string|null }
-
+type Phase = 'registration' | 'groups' | 'live'
+type Tournament = {
+  id: string; name: string; event_date: string | null;
+  phase: Phase; groupsPublic: boolean; bracketsPublic: boolean;
+  registrationsCount: number | null; registration_url: string | null
+}
 
 const fetcher = (url: string) => fetch(url, { cache: 'no-store' }).then(r => {
   if (!r.ok) throw new Error(`Fetch failed: ${url}`)
   return r.json()
 })
 
-export default function AthleteTappePage(){
-  const [tours, setTours] = React.useState<Tour[]>([])
-  const [tourId, setTourId] = React.useState<string>('')
+const dateFormatter = new Intl.DateTimeFormat('it-IT', {
+  weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Rome'
+})
+const fullDateFormatter = new Intl.DateTimeFormat('it-IT', { dateStyle: 'full', timeZone: 'Europe/Rome' })
+const phaseLabels: Record<Phase, string> = {
+  registration: 'Iscrizioni aperte', groups: 'Gironi disponibili', live: 'Torneo in corso'
+}
 
-  // carico i tour e imposto il selezionato come in Iscrizioni
-  React.useEffect(()=>{
-    (async ()=>{
+function DateTile({ date }: { date: string | null }) {
+  const parsed = date ? new Date(date) : null
+  if (!parsed || !Number.isFinite(parsed.getTime())) {
+    return <div className={styles.dateTile} aria-label="Data da definire">
+      <span className={styles.day}>–</span><span className={styles.month}>DA DEF.</span>
+    </div>
+  }
+  const parts = dateFormatter.formatToParts(parsed)
+  const part = (type: string) => parts.find(p => p.type === type)?.value.replace('.', '') ?? ''
+  return <time className={styles.dateTile} dateTime={date!} aria-label={fullDateFormatter.format(parsed)}>
+    <span className={styles.weekday}>{part('weekday')}</span>
+    <span className={styles.day}>{part('day')}</span>
+    <span className={styles.month}>{part('month')}</span>
+  </time>
+}
+
+export default function AthleteTappePage() {
+  const [tours, setTours] = React.useState<Tour[]>([])
+  const [tourId, setTourId] = React.useState('')
+
+  React.useEffect(() => {
+    (async () => {
       try {
         const data = await fetcher('/api/tours') as { items: Tour[] }
         const items = data?.items ?? []
         setTours(items)
         const saved = localStorage.getItem('selectedTourId')
-        const fallback = items[0]?.id ?? ''
-        const next = (saved && items.some(t => t.id === saved)) ? saved : fallback
+        const next = saved && items.some(t => t.id === saved) ? saved : items[0]?.id ?? ''
         setTourId(next)
         if (next) localStorage.setItem('selectedTourId', next)
       } catch (e) {
@@ -36,87 +63,68 @@ export default function AthleteTappePage(){
         setTourId('')
       }
     })()
-  },[])
+  }, [])
 
-  // Refresh open tournaments and registration links without changing the existing list.
-  const {data:stageData,error:stageError,isLoading:loading,mutate:refreshStages}=useSWR<{items:Tournament[]}>(tourId?'/api/tournaments?tour_id='+encodeURIComponent(tourId):null,fetcher,{refreshInterval:30000,revalidateOnFocus:true,revalidateOnReconnect:true})
-  const tappe=(stageData?.items??[]).filter(tp=>tp.status!=='closed'&&!tp.archived)
-    .sort((a,b)=>(b.event_date?+new Date(b.event_date):0)-(a.event_date?+new Date(a.event_date):0))
-
-  return (
-    <div className="mt-athlete-tournaments space-y-4">
-      <h1 className="mt-athlete-page-title text-xl font-semibold">Tappe attive</h1>
-
-      {/* selezione tour (stesso comportamento di Iscrizioni) */}
-      <div className="flex items-end gap-2">
-        <div className="flex flex-col gap-1">
-          <span className="text-sm text-neutral-400">Tour</span>
-          <select
-            className="input"
-            value={tourId}
-            onChange={(e)=>{ setTourId(e.target.value); localStorage.setItem('selectedTourId', e.target.value) }}
-          >
-            {tours.map(tr => (
-              <option key={tr.id} value={tr.id}>
-                {tr.name}{tr.season_start && tr.season_end ? ` (${tr.season_start}/${tr.season_end})` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* elenco tappe del tour selezionato (solo lettura) */}
-      <div className="mt-athlete-tournament-list card p-4">
-        {!tourId ? (
-          <div className="text-sm text-neutral-500">Seleziona un tour.</div>
-        ) : loading ? (
-          <div className="text-sm text-neutral-500">Caricamento…</div>
-        ) : stageError&&!stageData ? (
-          <div role="alert" className="text-sm">Caricamento non riuscito. <button className="underline" onClick={()=>void refreshStages()}>Riprova</button></div>
-        ) : tappe.length === 0 ? (
-          <div className="text-sm text-neutral-500">Nessuna tappa disponibile per questo tour.</div>
-        ) : (
-          <ul className="mt-athlete-tournaments-list space-y-2">
-            {tappe.map(t => {
-              const registrationUrl=t.status==='open'&&!stageError?publicRegistrationUrl(t.registration_url):null
-              return <li
-  key={t.id}
-  className={"mt-athlete-tournament-item mt-athlete-stage-layout border-b border-neutral-800 py-2"+(registrationUrl?" mt-athlete-stage-has-link":"")}
->
-  <div className="mt-athlete-stage-summary min-w-0">
-    {/* niente truncate su mobile; da sm in su torna truncate */}
-    <div className="mt-athlete-stage-name font-medium break-words">
-      {t.name}
-    </div>
-    <span className="mt-athlete-stage-date text-xs text-neutral-500">{t.event_date ? t.event_date : 'data da definire'}</span>
-  </div>
-  {registrationUrl&&<a className="mt-athlete-register-link" href={registrationUrl} target="_blank" rel="noopener noreferrer" aria-label={'Iscriviti al torneo '+t.name+' (Google Forms, nuova scheda)'}>
-        Iscriviti <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6H5V5h6"/></svg>
-      </a>}
-
-  {/* Desktop: four actions on a single aligned row; mobile: registration beside date. */}
-  <div className="mt-athlete-tournament-actions flex flex-wrap gap-2 sm:shrink-0">
-
-                  {/* passiamo tid = tournament_id alle pagine atleta */}
-
- <Link  className="btn btn-ghost btn-sm w-full sm:w-auto" href={`/atleta/tornei/${encodeURIComponent(tourId)}/iscritti?tid=${t.id}&tname=${encodeURIComponent(t.name)}`}>
-  Iscritti
-</Link>
-
-<Link  className="btn btn-ghost btn-sm w-full sm:w-auto" href={`/atleta/tornei/${encodeURIComponent(tourId)}/gironi?tid=${t.id}&tname=${encodeURIComponent(t.name)}`}>
-  Gironi
-</Link>
-
-<Link className="btn btn-ghost btn-sm w-full sm:w-auto" href={`/atleta/tornei/${tourId}/tabellone?tid=${t.id}&tname=${encodeURIComponent(t.name)}`}>
-  Tabellone finale
-</Link>
-
-                </div>
-              </li>
-            })}
-          </ul>
-        )}
-      </div>
-    </div>
+  const { data, error, isLoading, mutate } = useSWR<{items:Tournament[]}>(
+    tourId ? '/api/tournaments/athlete?tour_id=' + encodeURIComponent(tourId) : null,
+    fetcher, { refreshInterval: 30000, revalidateOnFocus: true, revalidateOnReconnect: true }
   )
+  const tappe = data?.items ?? []
+
+  return <div className="mt-athlete-tournaments space-y-4">
+    <h1 className="mt-athlete-page-title text-xl font-semibold">Tappe attive</h1>
+    <div className="flex items-end gap-2">
+      <div className="flex flex-col gap-1 min-w-0">
+        <label htmlFor="athlete-tour" className="text-sm text-neutral-400">Tour</label>
+        <select id="athlete-tour" className="input max-w-full" value={tourId}
+          onChange={e => { setTourId(e.target.value); localStorage.setItem('selectedTourId', e.target.value) }}>
+          {tours.map(tr => <option key={tr.id} value={tr.id}>
+            {tr.name}{tr.season_start && tr.season_end ? ` (${tr.season_start}/${tr.season_end})` : ''}
+          </option>)}
+        </select>
+      </div>
+    </div>
+    <div className="mt-athlete-tournament-list card p-4">
+      {!tourId ? <div className="text-sm text-neutral-500">Seleziona un tour.</div>
+        : isLoading && !data ? <div className="text-sm text-neutral-500">Caricamento…</div>
+        : error ? <div role="alert" className="text-sm">Caricamento non riuscito. <button className="underline" onClick={() => void mutate()}>Riprova</button></div>
+        : !tappe.length ? <div className="text-sm text-neutral-500">Nessuna tappa disponibile per questo tour.</div>
+        : <ul className={styles.list}>
+          {tappe.map(t => {
+            const url = t.phase === 'registration' ? publicRegistrationUrl(t.registration_url) : null
+            const base = `/atleta/tornei/${encodeURIComponent(tourId)}`
+            const query = `?tid=${encodeURIComponent(t.id)}&tname=${encodeURIComponent(t.name)}`
+            return <li key={t.id} className={styles.tournament}>
+              <div className={styles.summary}>
+                <DateTile date={t.event_date}/>
+                <div className={styles.details}>
+                  <h2 className={styles.name}>{t.name}</h2>
+                  <div className={styles.meta}>
+                    <span className={styles.status} data-phase={t.phase}>
+                      <span className={styles.dot} aria-hidden="true"/>{phaseLabels[t.phase]}
+                    </span>
+                    {t.phase === 'registration' && t.registrationsCount !== null &&
+                      <span className={styles.count}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+                        {t.registrationsCount} {t.registrationsCount === 1 ? 'coppia iscritta' : 'coppie iscritte'}
+                      </span>}
+                  </div>
+                </div>
+              </div>
+              <div className={styles.actions}>
+                {t.phase === 'registration' && <>
+                  <Link className={styles.action} href={base + '/iscritti' + query}>Iscritti</Link>
+                  {url && <a className={`${styles.action} ${styles.primary}`} href={url} target="_blank" rel="noopener noreferrer"
+                    aria-label={'Iscriviti al torneo ' + t.name + ' (Google Forms, nuova scheda)'}>
+                    Iscriviti <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6H5V5h6"/></svg>
+                  </a>}
+                </>}
+                {t.groupsPublic && <Link className={styles.action} href={base + '/gironi' + query}>Gironi</Link>}
+                {t.bracketsPublic && <Link className={styles.action} href={base + '/tabellone' + query}>Tabellone finale</Link>}
+              </div>
+            </li>
+          })}
+        </ul>}
+    </div>
+  </div>
 }
