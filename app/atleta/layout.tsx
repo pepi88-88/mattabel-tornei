@@ -4,7 +4,6 @@ import * as React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import BrandLogo from '../../components/BrandLogo'
-import PreviewPushToggle from '../../components/PreviewPushToggle'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
 import NavigationIcon, { type NavigationIconName } from '../../components/NavigationIcon'
 
@@ -45,6 +44,8 @@ function ExitBtn(){
 }
 
 export default function AthleteLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  const insideTournament = pathname?.startsWith('/atleta/tornei/') && pathname !== '/atleta/tornei/'
   return (
     <div className="mt-athlete-shell min-h-screen flex flex-col">
       {/* Header sticky identico allo staff */}
@@ -55,7 +56,7 @@ export default function AthleteLayout({ children }: { children: React.ReactNode 
         <div className="athlete-topline container-admin mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mt-athlete-brand"><BrandLogo width={62} height={62} className="mt-header-brand-img" alt="Logo Mattabel" /></div>
           <nav aria-label="Navigazione atleta" className="athlete-navigation flex flex-wrap gap-2">
-            <NavBtn href="/atleta/tornei" label="Tornei attivi" icon="tour" />
+            <NavBtn href="/atleta/tornei" label={insideTournament ? "Indietro" : "Tornei attivi"} icon={insideTournament ? "back" : "tour"} />
             <NavBtn href="/atleta/classifica" label="Classifica generale" icon="ranking" />
             <ExitBtn />
           </nav>
@@ -73,7 +74,6 @@ export default function AthleteLayout({ children }: { children: React.ReactNode 
 
       {/* Contenuto */}
       <main className="mt-athlete-main flex-1 container-admin mx-auto px-4 sm:px-6 lg:px-8 py-4">
-        <PreviewPushToggle />
         {children}
       </main>
     </div>

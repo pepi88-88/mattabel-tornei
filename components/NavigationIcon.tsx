@@ -3,11 +3,12 @@ import * as React from 'react'
 export type NavigationIconName =
   | 'tour' | 'players' | 'registrations' | 'groups' | 'bracket'
   | 'results' | 'ranking' | 'broadcast' | 'waiting' | 'payments'
-  | 'print' | 'logout'
+  | 'print' | 'logout' | 'back'
 
 /** Lightweight inline icons: zero extra JS libraries or image downloads. */
 export default function NavigationIcon({ name, size = 16 }: { name: NavigationIconName; size?: number }) {
   const paths: Record<NavigationIconName, React.ReactNode> = {
+    back: <path d="m12 5-7 7 7 7M5 12h15"/>,
     tour: <><path d="M8 3h8v6a4 4 0 0 1-8 0V3Z"/><path d="M8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-8-3h8"/></>,
     players: <><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-2.5a5.5 5.5 0 0 1 11 0V20H3.5Z"/><path d="M17 5a3 3 0 0 1 0 6m1 3a4 4 0 0 1 3 4v2"/></>,
     registrations: <><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5v-2h6v2M9 10h6m-6 4h6m-6 4h4"/></>,
