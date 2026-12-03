@@ -13,7 +13,7 @@ const number=new Intl.NumberFormat('it-IT',{maximumFractionDigits:0})
 async function getPartners(url:string){
  const r=await fetch(url)
  if(!r.ok)throw Error('Compagni non disponibili')
- return r.json() as Promise<{partners:Record<string,string[]>}>
+ return r.json() as Promise<{partners:Record<string,string[]>;teamCounts?:Record<string,number>}>
 }
 export default function AthleteProfile(p:Props){
  const {data,error,isLoading,mutate}=useSWR(
@@ -35,6 +35,9 @@ export default function AthleteProfile(p:Props){
   {p.history.length===0?<p className={styles.muted}>Nessun risultato registrato nella stagione.</p>:<ul className={styles.history}>
    {p.history.map(h=>{
     const partners=data?.partners?.[h.id]
+    const actualTeams=data?.teamCounts?.[h.id]
+    const verified=Number.isInteger(actualTeams)&&Number(actualTeams)>=h.position
+    const totalTeams=verified?actualTeams:h.totalTeams
     return <li key={h.id} className={styles.event}>
      <div className={styles.date}><strong>{h.day}</strong><span>{months[h.month-1]||'—'}</span></div>
      <div className={styles.eventInfo}>
@@ -42,7 +45,7 @@ export default function AthleteProfile(p:Props){
       <p className={styles.muted}>{partners?.length?'Con '+partners.join(' / '):isLoading?'Caricamento compagno…':'Compagno non disponibile'}</p>
      </div>
      <div className={styles.result}>
-      <strong className={h.position===1?styles.gold:h.position===2?styles.silver:h.position===3?styles.bronze:''}>{h.position}° <span className={styles.of}>/ {h.totalTeams}</span></strong>
+      <strong className={h.position===1?styles.gold:h.position===2?styles.silver:h.position===3?styles.bronze:''}>{h.position}° <span className={styles.of} title={verified?'Coppie effettive dei gironi':'Numero squadre registrato in classifica'}>/ {totalTeams}</span></strong>
       <span>+{number.format(h.points)} pt</span>
      </div>
     </li>

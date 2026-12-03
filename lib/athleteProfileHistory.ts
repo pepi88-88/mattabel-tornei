@@ -27,3 +27,23 @@ export function selectTournament(stage:HistoryStage,candidates:HistoryTournament
   const exact=matches.filter(t=>normalizeName(t.name)===normalizeName(stage.name))
   return exact.length===1?exact[0]:undefined
 }
+
+/** Count actual teams in the configured group slots, never capacity or waitlist. */
+export function countAssignedTeams(assign: unknown, meta: unknown, groupCount: unknown): number {
+  if (!assign || typeof assign !== 'object' || !meta || typeof meta !== 'object') return 0
+  const groups = Number(groupCount)
+  if (!Number.isInteger(groups) || groups < 1 || groups > 26) return 0
+  const slots = assign as Record<string, unknown>
+  const config = meta as Record<string, {capacity?:number} | undefined>
+  const ids = new Set<string>()
+  for (let i=0;i<groups;i++) {
+    const letter=String.fromCharCode(65+i)
+    const capacity=Number(config[letter]?.capacity)
+    if (!Number.isInteger(capacity) || capacity<1 || capacity>100) continue
+    for(let n=1;n<=capacity;n++){
+      const id=slots[letter+'-'+n]
+      if(typeof id==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) ids.add(id)
+    }
+  }
+  return ids.size
+}

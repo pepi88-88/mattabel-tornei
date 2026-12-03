@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
-import { normalizeName, seasonYears, selectTournament, sameStageDate, tournamentMatchesGender } from '../../../../lib/athleteProfileHistory'
+import { normalizeName, seasonYears, selectTournament, sameStageDate, tournamentMatchesGender, countAssignedTeams } from '../../../../lib/athleteProfileHistory'
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type Person={id:string;first_name:string;last_name:string;gender:string;is_placeholder:boolean|null}
@@ -18,7 +18,7 @@ export async function GET(req:NextRequest){
   ])
   if(edition.error||rankPlayer.error) throw Error('Lettura profilo non riuscita')
   if(!edition.data||!rankPlayer.data) return NextResponse.json({error:'Atleta non trovato'},{status:404})
-  const empty=()=>NextResponse.json({partners:{}},{headers:{'Cache-Control':'private, max-age=60'}})
+  const empty=()=>NextResponse.json({partners:{},teamCounts:{}},{headers:{'Cache-Control':'private, max-age=60'}})
   const years=seasonYears(edition.data.name)
   if(!years) return empty()
   const display=normalizeName(rankPlayer.data.display_name)
@@ -58,6 +58,7 @@ export async function GET(req:NextRequest){
    for(const t of extra.data||[])teamMap.set(t.id,t)
   }
   const chosen=new Map<string,string[]>()
+  const stageTournament=new Map<string,string>()
   for(const stage of relevant){
    const t=selectTournament(stage,events.filter(e=>registrations.some(r=>r.tournament_id===e.id)),edition.data.gender)
    if(!t)continue
@@ -66,19 +67,32 @@ export async function GET(req:NextRequest){
    const r=rows[0],team=teamMap.get(r.team_id)
    const ids=[team?.player_a,r.partner_status==='looking'||r.partner_status==='cdc'?null:team?.player_b,r.c_status==='looking'||r.c_status==='cdc'?null:r.c_player_id,r.d_status==='looking'||r.d_status==='cdc'?null:r.d_player_id]
    if(!ids.includes(athlete))continue
+   stageTournament.set(stage.id,t.id)
    chosen.set(stage.id,[...new Set(ids.filter((id):id is string=>Boolean(id&&id!==athlete)))])
   }
   const ids=[...new Set([...chosen.values()].flat())]
-  if(!ids.length)return empty()
-  const partners=await db.from('players').select('id,first_name,last_name,gender,is_placeholder').in('id',ids)
+  const tournamentIds=[...new Set(stageTournament.values())]
+  if(!tournamentIds.length)return empty()
+  const [partners,groups]=await Promise.all([
+    ids.length ? db.from('players').select('id,first_name,last_name,gender,is_placeholder').in('id',ids) : Promise.resolve({data:[],error:null}),
+    db.from('group_states').select('tournament_id,assign:state->assign,meta:state->meta,groupCount:state->groupsCount').in('tournament_id',tournamentIds)
+  ])
   if(partners.error)throw Error('Lettura compagni non riuscita')
+  const teamCounts:Record<string,number>={}
+  if(!groups.error){
+   const counts=new Map((groups.data||[]).map(g=>[g.tournament_id,countAssignedTeams(g.assign,g.meta,g.groupCount)]))
+   for(const [stage,tournamentId] of stageTournament){
+    const count=counts.get(tournamentId)
+    if(count && count>0)teamCounts[stage]=count
+   }
+  }
   const names=new Map((partners.data||[]).filter(p=>!p.is_placeholder).map(p=>[p.id,publicName(p)]))
   const output:Record<string,string[]>={}
   for(const [stage,people] of chosen){
    const list=people.map(id=>names.get(id)).filter((name):name is string=>Boolean(name))
    if(list.length)output[stage]=list
   }
-  return NextResponse.json({partners:output},{headers:{'Cache-Control':'private, max-age=60'}})
+  return NextResponse.json({partners:output,teamCounts},{headers:{'Cache-Control':'private, max-age=60'}})
  } catch {
   return NextResponse.json({error:'Compagni temporaneamente non disponibili'},{status:500})
  }
