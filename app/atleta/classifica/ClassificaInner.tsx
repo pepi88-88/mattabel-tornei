@@ -3,6 +3,7 @@
 
 import * as React from 'react'
 import useSWR from 'swr'
+import AthleteProfile from './AthleteProfile'
 
 type Gender  = 'M' | 'F'
 type Edition = { id: string; name: string }
@@ -109,6 +110,7 @@ function GasThermometer({ percentage, stagesPlayed }: { percentage: number | nul
 }
 
 export default function ClassificaInner() {
+  const [selectedPlayerId, setSelectedPlayerId] = React.useState<string | null>(null)
   const [showStageColumns, setShowStageColumns] = React.useState(false)
   // Zoom specifico della classifica, non del sito: resta invariato
   // quando si sollevano le dita e al successivo accesso dal telefono.
@@ -180,7 +182,7 @@ export default function ClassificaInner() {
       el.removeEventListener('touchend',end)
       el.removeEventListener('touchcancel',end)
     }
-  },[clampZoom])
+  },[clampZoom,selectedPlayerId])
   const [gender, setGender] = React.useState<Gender>(() =>
     ((typeof window !== 'undefined' && (localStorage.getItem('ath:lastGender') as Gender|null)) || 'M')
   )
@@ -306,6 +308,19 @@ export default function ClassificaInner() {
 
   
 
+  const selected = rows.find(r=>r.player_id===selectedPlayerId)
+  if (selected) {
+    const history = stages.flatMap(st=>{
+      const position = placementsByStage[st.id]?.[selected.player_id] ?? 0
+      if (!position || position > Number(st.total_teams)) return []
+      return [{id:st.id,name:st.name,day:st.day,month:st.month,position,totalTeams:Number(st.total_teams),points:pointsOfBucket(position,Number(st.total_teams),Number(st.multiplier||1),legendSet)}]
+    }).sort((a,b)=>((b.month+3)%12)-((a.month+3)%12)||b.day-a.day)
+    return <AthleteProfile key={editionId+':'+selected.player_id} playerId={selected.player_id}
+      name={selected.name} edition={editions.find(e=>e.id===editionId)?.name||''} editionId={editionId}
+      gender={gender} rank={rows.indexOf(selected)+1} total={selected.total} gas={selected.gas}
+      history={history} onBack={()=>setSelectedPlayerId(null)} />
+  }
+
   // ------------------------ RENDER ------------------------
   return (
     <div className="mt-athlete-standing-page px-3 py-5 sm:p-6">
@@ -405,7 +420,7 @@ export default function ClassificaInner() {
     </td>
 
     <td className="py-2 whitespace-nowrap pr-3 font-medium" title={r.name}>
-      {r.name}
+      <button type="button" onClick={()=>{setSelectedPlayerId(r.player_id);window.scrollTo({top:0})}} className="text-left underline decoration-dotted underline-offset-4 hover:text-orange-300 focus-visible:outline focus-visible:outline-orange-400" aria-label={`Apri profilo di ${r.name}`}>{r.name}</button>
     </td>
 
     <td className={`py-2 text-right font-extrabold pr-2 tabular-nums ${totalCellClass(i + 1)}`}>
