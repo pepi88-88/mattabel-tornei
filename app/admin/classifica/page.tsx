@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import useSWR from 'swr'
+import StageImportDialog from '../../../components/StageImportDialog'
 import BracketRankingsLauncher from '../../../components/BracketRankingsLauncher'
 
 /** Costante usata dalle API delle edizioni (la tua GET richiede tour_id) */
@@ -52,6 +53,8 @@ function rankBadgeClass(rank: number) {
 }
 export default function ClassificaPage() {
   /* ------------------------ Stato base ------------------------ */
+  const [importStageId,setImportStageId] = React.useState('')
+  const [pendingPlacementSaves,setPendingPlacementSaves] = React.useState(0)
   const [gender, setGender] = React.useState<'M'|'F'>('M')
   const [stageView, setStageView] = React.useState<'last'|'all'>('last')
 
@@ -407,10 +410,12 @@ const setPlacement = (stageId: string, playerId: string, value: string) => {
     return { ...prev, [stageId]: map }
   })
 
-clearTimeout(_saveTimers.current[stageId])
+if (_saveTimers.current[stageId]) clearTimeout(_saveTimers.current[stageId])
+else setPendingPlacementSaves(n=>n+1)
 _saveTimers.current[stageId] = setTimeout(async ()=>{
+  delete _saveTimers.current[stageId]
   const stage = stages.find(s=>s.id===stageId)
-  if (!stage) return
+  if (!stage) {setPendingPlacementSaves(n=>Math.max(0,n-1));return}
 
   const maxPos = Math.max(1, Number(stage.total_teams || 0))
   const map = placementsRef.current[stageId] || {}
@@ -431,7 +436,7 @@ _saveTimers.current[stageId] = setTimeout(async ()=>{
     await refetchResults()
   } catch (e:any) {
     console.error(e)
-  }
+  } finally {setPendingPlacementSaves(n=>Math.max(0,n-1))}
 }, 400)
 };
 
@@ -490,6 +495,7 @@ const totalsSorted = React.useMemo(() => {
   return (
     <div className="mt-ranking-page p-2 sm:p-3 xl:p-6 space-y-6">
       <h1 className="mt-ranking-title">Classifica</h1>
+      {importStageId && <StageImportDialog stageId={importStageId} onClose={()=>setImportStageId('')} onSaved={async()=>{await Promise.all([refetchPlayers(),refetchTotals(),refetchResults()])}}/>}
       {/* top: genere + link legenda */}
       <div className="mt-ranking-switch-row flex flex-wrap items-center gap-3">
         <div className="mt-ranking-gender inline-flex rounded-xl overflow-hidden border border-neutral-700">
@@ -640,6 +646,7 @@ const totalsSorted = React.useMemo(() => {
                       <div className="mt-ranking-stage-meta text-[11px] text-neutral-500">
                         x{Number(st.multiplier).toFixed(2)} · {st.total_teams} sq
                       </div>
+                      <button className="btn btn-xs mt-1 border border-orange-400/60 text-orange-300" disabled={pendingPlacementSaves>0||!resRes||!plRes} onClick={()=>setImportStageId(st.id)} title="Importa partecipanti o risultati da uno o due tornei">Importa da torneo</button>
                       <button
                         className="mt-ranking-stage-remove btn btn-xs mt-1"
                         onClick={() => deleteStage(st.id, st.name)}
