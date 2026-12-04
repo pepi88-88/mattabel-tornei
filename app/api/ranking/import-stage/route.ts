@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/auth'
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
-import { assignedIds, proposedPositions, matchPlayer, score, type ImportStage, type ImportRow, type SourceTeam, type SourcePlayer } from '../../../../lib/stageImport'
+import { assignedIds, proposedPositions, matchPlayer, score, type ImportStage, type ImportRow, type SourceTeam, type SourcePlayer, type ProposedPlacement } from '../../../../lib/stageImport'
 import { normalizeName, seasonYears } from '../../../../lib/athleteProfileHistory'
 
 export const dynamic='force-dynamic'
@@ -88,10 +88,11 @@ async function preview(c:Query,body:any){
       return {id:a,label:state.labels?.[a]||r?.team_name||'Coppia senza nome',members:r?[r.player_a,r.player_b,r.c_player_id,r.d_player_id].filter(uuid).map(p=>byId.get(p)).filter((p):p is SourcePlayer=>!!p):[]}
     })
     const b=await read<{state:any}|null>(c.from('bracket_states').select('state').eq('tournament_id',id).maybeSingle())
-    const positions=body.mode==='results'?proposedPositions(state,b?.state,teams):new Map<string,number>()
+    const positions=body.mode==='results'?proposedPositions(state,b?.state,teams):new Map<string,ProposedPlacement>()
     for(const team of teams){
-      const local=positions.get(team.id)??null
-      rows.push({id:id+':'+team.id,tournamentId:id,label:team.label,localPosition:local,position:local===null?null:offset+local,
+      const proposal=positions.get(team.id)
+      const local=proposal?.position??null
+      rows.push({id:id+':'+team.id,tournamentId:id,label:team.label,localPosition:local,position:local===null?null:offset+local,provisional:proposal?.provisional??false,
         ...(team.members.length<2?{issue:'Iscrizione della coppia non riconosciuta'}:{}),
         members:team.members.map(p=>{
           const stage=target.find(t=>t.gender===p.gender)
@@ -99,7 +100,7 @@ async function preview(c:Query,body:any){
           return {...p,stageId:stage?.id||null,...match,...(p.placeholder||!p.name||!['M','F'].includes(p.gender)?{issue:'Atleta senza identità o genere confermato'}:{})}
         })})
     }
-    events.push({id,name:ctx.tournaments.find(t=>t.id===id)!.name,count:teams.length,offset,proposed:positions.size})
+    events.push({id,name:ctx.tournaments.find(t=>t.id===id)!.name,count:teams.length,offset,proposed:positions.size,provisional:[...positions.values()].filter(p=>p.provisional).length})
     offset+=teams.length
   }
   // Prevent one person being automatically assigned twice. Operator can exclude either duplicate.
@@ -129,6 +130,7 @@ export async function POST(req:NextRequest){
       ensure(!data.existingColumns.length||body.acknowledgeExisting===true,'La colonna contiene già piazzamenti: conferma esplicitamente prima di importare.')
       ensure(data.stage.total_teams===data.totalTeams||body.acceptDifferentTotal===true,'Verifica e conferma il totale squadre della colonna.')
       ensure(Array.isArray(body.items)&&body.items.length<=data.rows.length,'Selezione non valida')
+      ensure(!body.items.some((item:any)=>item?.position!=null&&data.rows.some(row=>row.id===item?.id&&row.provisional))||body.acknowledgeProvisional===true,'Conferma che vuoi salvare anche i piazzamenti provvisori.')
       const seen=new Set<string>(),seenRows=new Set<string>(),seenRank=new Set<string>()
       const writes:{stage:ImportStage;member:ImportRow['members'][number];position:number|null}[]=[]
       for(const item of body.items){

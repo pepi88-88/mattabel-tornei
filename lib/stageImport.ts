@@ -8,7 +8,7 @@ export type SourcePlayer = { id:string; name:string; gender:string; placeholder:
 export type SourceTeam = { id:string; label:string; members:SourcePlayer[] }
 export type ImportStage = { id:string; edition_id:string; name:string; day:number; month:number; total_teams:number; multiplier:number; gender:string; edition_name:string }
 export type ImportMember = SourcePlayer & { stageId:string|null; rankId:string|null; existingPosition:number|null; issue?:string }
-export type ImportRow = { id:string; tournamentId:string; label:string; members:ImportMember[]; position:number|null; localPosition:number|null; issue?:string }
+export type ImportRow = { id:string; tournamentId:string; label:string; members:ImportMember[]; position:number|null; localPosition:number|null; provisional:boolean; issue?:string }
 export type ScoreCurve = {base:number;min_last:number;curve_percent:number}
 
 export function score(position:number, total:number, multiplier:number, config?:ScoreCurve) {
@@ -35,16 +35,35 @@ function resolveName(label:string, teams:SourceTeam[]):SourceTeam|undefined {
   return matches.length===1?matches[0]:undefined
 }
 
-/** Match the service ranking, never import a provisional row or a guessed group seed. */
+/** Match the service ranking. Group slots are provisional qualifiers until
+ * their completed standings are available; unknown teams remain unassigned. */
+export type ProposedPlacement = {position:number;provisional:boolean}
 export function proposedPositions(group:PublicPersist, bracketState:any, teams:SourceTeam[]) {
-  const result=new Map<string,number>()
+  const result=new Map<string,ProposedPlacement>()
   const brackets:Bracket[]=Array.isArray(bracketState)?bracketState:bracketState?.items||[]
   const winners=bracketState?.winnersById||{}
   const overrides:Overrides=bracketState?.rankingOverrides||{}
   const frozen=Object.values(overrides).some(cat=>Object.values(cat).some(row=>row.frozen))
   const labels=new Map(teams.map(team=>[team.id,team.label]))
   const state={...group,labels:{...group.labels,...Object.fromEntries(labels)}}
-  const base=makeSlotResolver(undefined,undefined,makeExternalResolver(brackets,winners),state)
+  const external=makeExternalResolver(brackets,winners)
+  const completed=makeSlotResolver(undefined,undefined,external,state)
+  const provisionalTeams=new Set<string>()
+  const base=(token:string)=>{
+    const label=completed(token)
+    if(label!=='—')return label
+    // The service ranking shows assigned group slots even before matches.
+    const raw=(external(token)||token).trim().toUpperCase().replace(/\s+/g,'')
+    const match=raw.match(/^([A-Z])(\d{1,2})$/)||raw.match(/^(\d{1,2})([A-Z])$/)
+    if(!match)return '—'
+    const letterFirst=/^[A-Z]/.test(match[1])
+    const letter=letterFirst?match[1]:match[2],pos=Number(letterFirst?match[2]:match[1])
+    const id=state.assign?.[letter+'-'+pos]
+    const team=id?teams.find(t=>t.id===id):undefined
+    if(!team)return '—'
+    provisionalTeams.add(team.id)
+    return team.label
+  }
   const resolve=(token:string)=>{
     const label=parseItaPositionToken(token)?resolveItaPosition(token,brackets,bracketState?.itaScoresById||{},base)||'—':base(token)
     return resolveName(label,teams)?.label||'—'
@@ -62,16 +81,17 @@ export function proposedPositions(group:PublicPersist, bracketState:any, teams:S
     }
   }
   const groups=computeRankingGroups(brackets,winners,resolve,edits)
-  // Offsets are only safe if the service ranking covers the actual teams exactly.
   const mapped=groups.flatMap(g=>g.rows.map(r=>resolveName(r.team,teams)?.id))
-  if(mapped.length!==teams.length||mapped.some(id=>!id)||new Set(mapped).size!==teams.length)return result
+  const complete=mapped.length===teams.length&&!mapped.some(id=>!id)&&new Set(mapped).size===teams.length
   for(const g of groups){
-    if(g.rows.some(row=>row.provisional))continue
+    // Unfinished rows in a category can change the positions of its other teams.
+    const uncertain=!complete||g.rows.some(row=>row.provisional||(!frozen&&provisionalTeams.has(resolveName(row.team,teams)?.id||'')))
     for(const row of g.rows){
       const team=resolveName(row.team,teams)
       const explicit=edits[row.sourceId]?.[row.team]?.total
       const rank=explicit??row.total
-      if(team&&Number.isInteger(rank)&&rank>=1&&rank<=teams.length)result.set(team.id,rank)
+      if(team&&mapped.filter(id=>id===team.id).length===1&&Number.isInteger(rank)&&rank>=1&&rank<=teams.length)
+        result.set(team.id,{position:rank,provisional:uncertain})
     }
   }
   return result
