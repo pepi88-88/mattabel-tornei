@@ -54,6 +54,7 @@ function rankBadgeClass(rank: number) {
 export default function ClassificaPage() {
   /* ------------------------ Stato base ------------------------ */
   const [importStageId,setImportStageId] = React.useState('')
+  const [editingMultiplier,setEditingMultiplier]=React.useState('')
   const [pendingPlacementSaves,setPendingPlacementSaves] = React.useState(0)
   const [gender, setGender] = React.useState<'M'|'F'>('M')
   const [stageView, setStageView] = React.useState<'last'|'all'>('last')
@@ -392,6 +393,27 @@ React.useEffect(()=>{
     await refetchTotals()
   }
 
+  const changeMultiplier = async (stage:Stage) => {
+    if(editingMultiplier||pendingPlacementSaves>0)return
+    const value=window.prompt('Nuovo coefficiente per “'+stage.name+'” (es. 1,5):',String(stage.multiplier))
+    if(value===null)return
+    const raw=value.trim().replace(',','.')
+    if(!/^\d+(?:\.\d{1,2})?$/.test(raw)||Number(raw)<=0||Number(raw)>9999.99){
+      alert('Inserisci un coefficiente positivo con massimo due decimali.');return
+    }
+    const multiplier=Number(raw)
+    if(multiplier===Number(stage.multiplier))return
+    if(!window.confirm('Modificare il coefficiente di “'+stage.name+'” da x'+Number(stage.multiplier)+' a x'+multiplier+'? I punti della tappa saranno ricalcolati, senza cambiare i piazzamenti.'))return
+    setEditingMultiplier(stage.id)
+    try{
+      const r=await fetch('/api/ranking/stages/multiplier',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage_id:stage.id,multiplier,expected_multiplier:Number(stage.multiplier)})})
+      const j=await r.json().catch(()=>({}))
+      if(!r.ok)throw new Error(j.error||'Modifica non riuscita')
+      await Promise.all([refetchStages(),refetchTotals(),refetchResults()])
+    }catch(e:any){alert(e.message||'Modifica non riuscita')}
+    finally{setEditingMultiplier('')}
+  }
+
   const deleteStage = async (stage_id: string, label:string) => {
     if (!confirm(`Eliminare la tappa "${label}"?`)) return
     const r = await fetch('/api/ranking/stages', {
@@ -646,8 +668,10 @@ const totalsSorted = React.useMemo(() => {
                       <div className="mt-ranking-stage-meta text-[11px] text-neutral-500">
                         x{Number(st.multiplier).toFixed(2)} · {st.total_teams} sq
                       </div>
-                      <button className="btn btn-xs mt-1 border border-orange-400/60 text-orange-300" disabled={pendingPlacementSaves>0||!resRes||!plRes} onClick={()=>setImportStageId(st.id)} title="Importa partecipanti o risultati da uno o due tornei">Importa da torneo</button>
+                      <button className="btn btn-xs mt-1 border border-orange-400/60 text-orange-300" disabled={!!editingMultiplier||pendingPlacementSaves>0||!resRes||!plRes} onClick={()=>setImportStageId(st.id)} title="Importa partecipanti o risultati da uno o due tornei">Importa da torneo</button>
+                      <button className="btn btn-xs mt-1" disabled={!!editingMultiplier||pendingPlacementSaves>0} onClick={()=>changeMultiplier(st)} title="Modifica il coefficiente senza cambiare i piazzamenti">{editingMultiplier===st.id?'Salvataggio…':'Modifica coefficiente'}</button>
                       <button
+                        disabled={!!editingMultiplier}
                         className="mt-ranking-stage-remove btn btn-xs mt-1"
                         onClick={() => deleteStage(st.id, st.name)}
                         title="Elimina tappa"
@@ -738,6 +762,7 @@ const totalsSorted = React.useMemo(() => {
               <select
                 className="input w-20 text-center px-0"
                 value={cur}
+                disabled={!!editingMultiplier}
                 onChange={e => setPlacement(st.id, r.player_id, e.target.value)}
                 title="Posizione"
               >
