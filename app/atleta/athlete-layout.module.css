@@ -34,3 +34,46 @@
     touch-action: pan-x pan-y;
   }
 }
+
+/* Keep the mobile document aligned to the layout viewport; only local
+   scroll containers (ranking, brackets) may scroll horizontally. */
+@media (max-width: 767px) {
+  :global(html):has(.shell),
+  :global(body):has(.shell) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+  :global(#mattabel-main-content):has(> .shell) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline: auto;
+    padding-left: max(10px, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(10px, env(safe-area-inset-right, 0px)) !important;
+  }
+  .shell {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+  .shell .topbar:global(.athlete-topbar) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+}
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    /* iOS zooms the entire viewport when focusing a field below 16px. */
+    :global(html) .shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+      font-size: 16px !important;
+    }
+  }
+}

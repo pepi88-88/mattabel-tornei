@@ -49,7 +49,16 @@ export default function IosPersistentZoom(){
       content.style.width=naturalSize?'':`${100/zoom}%`
       content.style.maxWidth=naturalSize?'':'none'
     }
+    // iOS can retain a horizontal document offset after a native pinch
+    // or field focus. Restore only the document, never a nested table.
+    const alignAthlete=()=>{
+      if(!athlete)return
+      document.documentElement.scrollLeft=0
+      document.body.scrollLeft=0
+      if(window.scrollX!==0)window.scrollTo(0,window.scrollY)
+    }
     apply(zoom)
+    alignAthlete()
     let start:{distance:number;zoom:number}|null=null
     let ownGesture=false
     let wasZooming=false
@@ -70,6 +79,7 @@ export default function IosPersistentZoom(){
       ownGesture=false
       wasZooming=false
       apply(1)
+      alignAthlete()
     }
     const begin=(event:TouchEvent)=>{
       if(event.touches.length!==2)return
