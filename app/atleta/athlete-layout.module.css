@@ -25,3 +25,12 @@
     }
   }
 }
+
+/* Prevent native pinch/double-tap from scaling the entire mobile viewport.
+   Dedicated touch handlers zoom only page content, ranking or bracket. */
+@media (any-pointer: coarse) {
+  .shell,
+  .topbar {
+    touch-action: pan-x pan-y;
+  }
+}

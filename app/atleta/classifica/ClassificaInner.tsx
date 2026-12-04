@@ -114,8 +114,7 @@ export default function ClassificaInner() {
   const [selectedPlayerId, setSelectedPlayerId] = React.useState<string | null>(null)
   const [comparisonPlayerId, setComparisonPlayerId] = React.useState<string | null>(null)
   const [showStageColumns, setShowStageColumns] = React.useState(false)
-  // Zoom specifico della classifica, non del sito: resta invariato
-  // quando si sollevano le dita e al successivo accesso dal telefono.
+  // Zoom della sola tabella: resta stabile al rilascio e si azzera cambiando schermata.
   const [mobileZoom, setMobileZoom] = React.useState(0.65)
   const currentZoomRef = React.useRef(mobileZoom)
   const rankingTouchRef = React.useRef<HTMLDivElement>(null)
@@ -123,16 +122,21 @@ export default function ClassificaInner() {
   const dragStartRef = React.useRef<{x:number;y:number;left:number;top:number} | null>(null)
   const clampZoom = React.useCallback((n:number)=>Math.min(1.5, Math.max(0.35, Math.round(n*100)/100)),[])
 
+  const resetZoom=React.useCallback(()=>{
+    const next=window.matchMedia('(min-width: 640px) and (pointer: coarse)').matches?1:.65
+    currentZoomRef.current=next
+    setMobileZoom(next)
+    pinchStartRef.current=null
+    dragStartRef.current=null
+    if(rankingTouchRef.current)rankingTouchRef.current.scrollLeft=0
+    window.dispatchEvent(new Event('mattabel:reset-athlete-zoom'))
+  },[])
   React.useEffect(()=>{
-    try {
-      const saved=Number(localStorage.getItem('ath:rankingZoom'))
-      if (saved && Number.isFinite(saved)) setMobileZoom(clampZoom(saved))
-      else if(window.matchMedia('(min-width: 640px) and (pointer: coarse)').matches) setMobileZoom(1)
-    } catch {}
-  },[clampZoom])
+    resetZoom()
+    // Reset when moving between list, profile and comparison (same URL).
+  },[resetZoom,selectedPlayerId,comparisonPlayerId])
   React.useEffect(()=>{
     currentZoomRef.current=mobileZoom
-    try { localStorage.setItem('ath:rankingZoom', String(mobileZoom)) } catch {}
   },[mobileZoom])
   React.useEffect(()=>{
     const el=rankingTouchRef.current
@@ -364,7 +368,8 @@ export default function ClassificaInner() {
             <div className="mt-athlete-ranking-zoom-controls sm:hidden items-center gap-1" aria-label="Zoom classifica">
               <button type="button" className="btn btn-xs" aria-label="Riduci zoom della classifica"
                 onClick={()=>setMobileZoom(v=>clampZoom(v-0.1))}>−</button>
-              <span className="min-w-[45px] text-center text-xs tabular-nums text-neutral-300">{Math.round(mobileZoom*100)}%</span>
+              <button type="button" className="btn btn-xs min-w-[45px] text-center text-xs tabular-nums" onClick={resetZoom}
+                aria-label="Ripristina zoom classifica" title="Ripristina zoom di base">{Math.round(mobileZoom*100)}%</button>
               <button type="button" className="btn btn-xs" aria-label="Aumenta zoom della classifica"
                 onClick={()=>setMobileZoom(v=>clampZoom(v+0.1))}>+</button>
             </div>

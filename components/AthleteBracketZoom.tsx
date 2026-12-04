@@ -27,20 +27,17 @@ export default function AthleteBracketZoom({
     setZoom(next)
   }, [])
 
-  // Restore the viewer's preference when returning to the same bracket.
+  // New category or page: always restore the default magnification.
+  // Pinch still retains the selected zoom while the viewer remains open.
   useEffect(() => {
     pinch.current = null
-    let previous = 1
-    try {
-      const saved = Number(sessionStorage.getItem('athlete-bracket-zoom:' + storageId))
-      if (Number.isFinite(saved) && saved >= MIN_ZOOM && saved <= MAX_ZOOM) previous = saved
-    } catch {}
-    updateZoom(previous)
+    updateZoom(1)
+    const wrapper = surface.current
+    if(wrapper){
+      wrapper.scrollLeft=0
+      wrapper.querySelectorAll<HTMLElement>('.mt-bracket-board-viewport').forEach(el=>{el.scrollLeft=0})
+    }
   }, [storageId, updateZoom])
-
-  useEffect(() => {
-    try { sessionStorage.setItem('athlete-bracket-zoom:' + storageId, String(zoom)) } catch {}
-  }, [storageId, zoom])
 
   useEffect(() => {
     const element = surface.current
