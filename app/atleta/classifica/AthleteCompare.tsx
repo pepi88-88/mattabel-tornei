@@ -31,20 +31,28 @@ export function AthleteSearch({candidates,onSelect,changing=false}:{candidates:C
  </div>
 }
 
-function Metric({label,a,b,suffix='',lower=false,neutral=false,bar=true}:{label:string;a:number|null;b:number|null;suffix?:string;lower?:boolean;neutral?:boolean;bar?:boolean}){
- const aLeads=!neutral&&a!==null&&b!==null&&(lower?a<b:a>b)
- const bLeads=!neutral&&a!==null&&b!==null&&(lower?b<a:b>a)
- const scale=suffix==='%'?100:Math.max(a??0,b??0,1)
+function Metric({label,a,b,suffix=''}:{label:string;a:number|null;b:number|null;suffix?:string}){
+ const comparable=a!==null&&b!==null&&a>=0&&b>=0&&a+b>0
+ const aShare=comparable?100*a/(a+b):0
+ const bShare=comparable?100*b/(a+b):0
  return <div className={styles.metric}>
-  <div className={styles.metricSide}>
-   <strong className={aLeads?styles.lead:''}>{a===null?'—':format.format(a)+suffix}</strong>
-   {bar&&<div className={styles.track}><span className={styles.blueBar} style={{width:`${Math.min(100,Math.max(0,(a??0)/scale*100))}%`}}/></div>}
+  <div className={styles.metricValues}>
+   <strong className={styles.blueValue}>{a===null?'—':format.format(a)+suffix}</strong>
+   <span className={styles.metricLabel}>{label}</span>
+   <strong className={styles.orangeValue}>{b===null?'—':format.format(b)+suffix}</strong>
   </div>
-  <span className={styles.metricLabel}>{label}</span>
-  <div className={styles.metricSide}>
-   <strong className={bLeads?styles.lead:''}>{b===null?'—':format.format(b)+suffix}</strong>
-   {bar&&<div className={styles.track}><span className={styles.orangeBar} style={{width:`${Math.min(100,Math.max(0,(b??0)/scale*100))}%`}}/></div>}
+  <div className={styles.splitTrack} aria-hidden="true">
+   {aShare>0&&<span className={styles.blueBar} style={{flexGrow:aShare}}/>}
+   {bShare>0&&<span className={styles.orangeBar} style={{flexGrow:bShare}}/>}
   </div>
+ </div>
+}
+
+function Finish({position,points}:{position:number;points:number}){
+ const medal=position===1?'🥇':position===2?'🥈':position===3?'🥉':null
+ return <div className={styles.finish}>
+  <strong>{medal&&<span aria-hidden="true">{medal} </span>}{position}°</strong>
+  <span className={styles.muted}>+{format.format(points)} pt</span>
  </div>
 }
 
@@ -58,28 +66,39 @@ export default function AthleteCompare({first,second,edition,gender,candidates,o
  return <section className={styles.profile} aria-label="Confronto atleti">
   <button type="button" className={styles.back} onClick={onBack}>← Torna al profilo atleta</button>
   <div className={styles.compareIntro}><p className={styles.kicker}>CONFRONTO ATLETI</p><h1>Confronto stagionale</h1><p className={styles.muted}>{edition} · {gender==='M'?'Maschile':'Femminile'}</p></div>
-  <div className={styles.compareHead}>
-   <div className={styles.comparePerson}><div className={styles.compareAvatarBlue} aria-hidden="true">{initials(first.name)}</div><h2>{first.name}</h2></div>
-   <span className={styles.versus}>VS</span>
-   <div className={styles.comparePerson}><div className={styles.compareAvatarOrange} aria-hidden="true">{initials(second.name)}</div><h2>{second.name}</h2></div>
-  </div>
-  <div className={styles.compareMetrics}>
-   <Metric label="Posizione" a={first.rank} b={second.rank} suffix="°" lower bar={false}/>
-   <Metric label="Punti" a={first.total} b={second.total}/>
-   <Metric label="Tornei" a={first.history.length} b={second.history.length} neutral/>
-   <Metric label="Vittorie" a={wins(first)} b={wins(second)}/>
-   <Metric label="Podi" a={podiums(first)} b={podiums(second)}/>
-   <Metric label="Gasometro" a={first.gas} b={second.gas} suffix="%"/>
-   <Metric label="Punti / tappa" a={average(first)} b={average(second)}/>
+  <div className={styles.matchup}>
+   <div className={styles.compareHead}>
+    <div className={styles.comparePerson}>
+     <div className={styles.compareAvatarBlue} aria-hidden="true">{initials(first.name)}</div>
+     <h2>{first.name}</h2><span className={styles.rankBlue}>{first.rank}° in classifica</span>
+    </div>
+    <span className={styles.versus}>VS</span>
+    <div className={styles.comparePerson}>
+     <div className={styles.compareAvatarOrange} aria-hidden="true">{initials(second.name)}</div>
+     <h2>{second.name}</h2><span className={styles.rankOrange}>{second.rank}° in classifica</span>
+    </div>
+   </div>
+   <div className={styles.compareMetrics} aria-label="Statistiche stagionali">
+    <Metric label="Punti stagionali" a={first.total} b={second.total}/>
+    <Metric label="Tornei disputati" a={first.history.length} b={second.history.length}/>
+    <Metric label="Vittorie" a={wins(first)} b={wins(second)}/>
+    <Metric label="Podi" a={podiums(first)} b={podiums(second)}/>
+    <Metric label="Gasometro" a={first.gas} b={second.gas} suffix="%"/>
+    <Metric label="Media punti per torneo" a={average(first)} b={average(second)}/>
+   </div>
+   <div className={styles.commonSection}>
+    <div className={styles.historyHeader}><h2>Tornei disputati da entrambi</h2><span className={styles.muted}>{common.length} {common.length===1?'tappa':'tappe'}</span></div>
+    {common.length===0?<p className={styles.muted}>Nessuna tappa disputata da entrambi nella stagione.</p>:
+     <table className={styles.commonTable} aria-label="Piazzamenti nei tornei in comune">
+      <thead><tr><th scope="col" className={styles.blueValue}>{first.name}</th><th scope="col">Torneo</th><th scope="col" className={styles.orangeValue}>{second.name}</th></tr></thead>
+      <tbody>{common.map(({a,b})=><tr key={a.id}>
+       <td><Finish position={a.position} points={a.points}/></td>
+       <th scope="row"><span className={styles.commonTournament}>{a.name}</span><span className={styles.muted}>{a.day} {months[a.month-1]||'—'}</span></th>
+       <td><Finish position={b.position} points={b.points}/></td>
+      </tr>)}</tbody>
+     </table>}
+   </div>
   </div>
   <AthleteSearch key={second.id} candidates={candidates} onSelect={onSelect} changing/>
-  <div className={styles.historyHeader}><h2>Tornei in comune</h2><span className={styles.muted}>{common.length} {common.length===1?'tappa':'tappe'}</span></div>
-  {common.length===0?<p className={styles.muted}>Nessuna tappa disputata da entrambi nella stagione.</p>:<>
-   <p className={styles.muted}>Piazzamenti e punti nelle stesse tappe, non scontri diretti.</p>
-   <ul className={styles.history}>{common.map(({a,b})=><li key={a.id} className={styles.commonEvent}>
-    <div className={styles.commonTitle}><div className={styles.date}><strong>{a.day}</strong><span>{months[a.month-1]||'—'}</span></div><h3>{a.name}</h3></div>
-    <div className={styles.commonResults}><div><strong className={a.position<b.position?styles.lead:''}>{a.position}°</strong><span>+{format.format(a.points)} pt</span></div><div><strong className={b.position<a.position?styles.lead:''}>{b.position}°</strong><span>+{format.format(b.points)} pt</span></div></div>
-   </li>)}</ul>
-  </>}
  </section>
 }
