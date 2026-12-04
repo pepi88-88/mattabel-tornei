@@ -21,3 +21,43 @@
 .gold{color:#ffc451}.silver{color:#d3dce6}.bronze{color:#dc9a6b}
 .retry{text-decoration:underline}
 @media(max-width:360px){.event{gap:6px;padding:7px}.date{width:39px;flex-basis:39px}.result strong{font-size:15px}.of{display:none}.stat strong{font-size:19px}}
+
+.compareSearch{display:grid;gap:8px;background:var(--mt-card,var(--mt-panel,#172332));border:1px solid var(--mt-border,#454545);border-radius:12px;padding:12px;min-width:0}
+.compareSearch label{font-size:14px;font-weight:750}
+.searchField{display:flex;gap:10px;align-items:center;padding:0 12px;min-width:0;background:var(--mt-field,#101820);border:1px solid var(--mt-border,#454545);border-radius:8px;color:var(--mt-muted,#aab1bd)}
+.searchField:focus-within{outline:2px solid var(--mt-accent,#ff972c);outline-offset:1px}
+.searchField svg{flex-shrink:0}
+.searchField input{width:100%;min-width:0;font-size:16px;color:var(--mt-ink,#f1f7ff);background:transparent!important;border:0!important;outline:none!important;padding:10px 0;min-height:44px}
+.searchResults{max-height:230px;overflow:auto;overscroll-behavior:contain}
+.searchResults button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;text-align:left;padding:8px 10px;border-top:1px solid var(--mt-border,#454545);font-size:13px;font-weight:700}
+.searchResults button:hover,.searchResults button:focus-visible{background:var(--mt-hover,#263349);outline:2px solid var(--mt-accent,#ff972c);outline-offset:-2px}
+.searchResults button>span:first-child{overflow-wrap:anywhere;min-width:0}
+.searchResults button>span:last-child{white-space:nowrap;flex-shrink:0}
+.compareIntro h1{font-size:clamp(22px,5vw,30px);font-weight:800;margin:3px 0 4px}
+.compareHead{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);align-items:center;gap:8px}
+.comparePerson{min-width:0;display:grid;gap:8px;justify-items:center;text-align:center}
+.comparePerson h2{font-size:clamp(13px,3.4vw,18px);font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.compareAvatarBlue,.compareAvatarOrange{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;font-size:20px;font-weight:800}
+.compareAvatarBlue{color:#9bcfff;background:#14395a;border:1px solid #508fd1}
+.compareAvatarOrange{color:#ffbf82;background:#513419;border:1px solid #ea8d38}
+.versus{text-align:center;font-size:13px;font-weight:800;color:var(--mt-muted,#aab1bd)}
+.compareMetrics{border:1px solid var(--mt-border,#454545);border-radius:12px;background:var(--mt-card,var(--mt-panel,#172332));overflow:hidden}
+.metric{display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,1.05fr) minmax(0,1fr);gap:12px;padding:12px 16px;align-items:center}
+.metric+.metric{border-top:1px solid var(--mt-border,#454545)}
+.metricSide{display:grid;gap:5px;min-width:0;text-align:center}
+.metricSide strong{font-variant-numeric:tabular-nums;font-size:clamp(17px,4.5vw,23px);font-weight:750}
+.metricLabel{text-align:center;color:var(--mt-muted,#aab1bd);font-size:12px;line-height:1.25}
+.lead{font-weight:900!important;color:var(--mt-accent,#ff972c)}
+.track{height:5px;background:var(--mt-elevated,#263349);border-radius:99px;overflow:hidden;display:flex}
+.metricSide:first-child .track{justify-content:flex-end}
+.blueBar,.orangeBar{height:100%;border-radius:99px;display:block}
+.blueBar{background:#60a5fa}.orangeBar{background:#ff9b43}
+.commonEvent{border:1px solid var(--mt-border,#454545);border-radius:12px;padding:10px;background:var(--mt-card,var(--mt-panel,#172332));display:grid;gap:8px;min-width:0}
+.commonTitle{display:flex;align-items:center;gap:10px;min-width:0}
+.commonTitle h3{font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.commonResults{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.commonResults>div{display:flex;align-items:center;justify-content:center;gap:8px;border-top:3px solid #60a5fa;padding-top:8px;min-width:0}
+.commonResults>div+div{border-color:#ff9b43}
+.commonResults strong{font-size:18px;font-variant-numeric:tabular-nums}
+.commonResults span{font-size:12px;color:var(--mt-muted,#aab1bd);white-space:nowrap}
+@media(max-width:360px){.metric{padding:10px 8px;gap:6px}.compareHead{gap:4px}.commonResults>div{gap:5px}}

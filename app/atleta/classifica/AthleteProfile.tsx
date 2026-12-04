@@ -3,10 +3,10 @@
 import useSWR from 'swr'
 import styles from './athlete-profile.module.css'
 
-type History = {id:string;name:string;day:number;month:number;position:number;points:number;totalTeams:number}
+import {AthleteSearch, type History, type Candidate} from './AthleteCompare'
 type Props = {
  name:string;edition:string;editionId:string;playerId:string;gender:'M'|'F';rank:number;total:number;
- gas:number|null;history:History[];onBack:()=>void
+ gas:number|null;history:History[];onBack:()=>void;candidates:Candidate[];onCompare:(id:string)=>void
 }
 const months=['GEN','FEB','MAR','APR','MAG','GIU','LUG','AGO','SET','OTT','NOV','DIC']
 const number=new Intl.NumberFormat('it-IT',{maximumFractionDigits:0})
@@ -30,6 +30,7 @@ export default function AthleteProfile(p:Props){
     <div className={styles.identity}><p className={styles.kicker}>PROFILO ATLETA</p><h1>{p.name}</h1><p className={styles.muted}>{p.edition} · {p.gender==='M'?'Maschile':'Femminile'}</p></div>
   </div>
   <div className={styles.stats}>{stats.map(s=><div key={s.label} className={styles.stat}><strong>{s.value}</strong><span>{s.label}</span></div>)}</div>
+  <AthleteSearch candidates={p.candidates} onSelect={p.onCompare}/>
   <div className={styles.historyHeader}><h2>Storico tornei</h2><span className={styles.muted}>{p.history.length} tappe</span></div>
   {error&&<div className={styles.muted}>I compagni non sono disponibili al momento. <button type="button" className={styles.retry} onClick={()=>void mutate()}>Riprova</button></div>}
   {p.history.length===0?<p className={styles.muted}>Nessun risultato registrato nella stagione.</p>:<ul className={styles.history}>

@@ -4,6 +4,7 @@
 import * as React from 'react'
 import useSWR from 'swr'
 import AthleteProfile from './AthleteProfile'
+import AthleteCompare from './AthleteCompare'
 
 type Gender  = 'M' | 'F'
 type Edition = { id: string; name: string }
@@ -111,6 +112,7 @@ function GasThermometer({ percentage, stagesPlayed }: { percentage: number | nul
 
 export default function ClassificaInner() {
   const [selectedPlayerId, setSelectedPlayerId] = React.useState<string | null>(null)
+  const [comparisonPlayerId, setComparisonPlayerId] = React.useState<string | null>(null)
   const [showStageColumns, setShowStageColumns] = React.useState(false)
   // Zoom specifico della classifica, non del sito: resta invariato
   // quando si sollevano le dita e al successivo accesso dal telefono.
@@ -310,15 +312,23 @@ export default function ClassificaInner() {
 
   const selected = rows.find(r=>r.player_id===selectedPlayerId)
   if (selected) {
-    const history = stages.flatMap(st=>{
-      const position = placementsByStage[st.id]?.[selected.player_id] ?? 0
-      if (!position || position > Number(st.total_teams)) return []
+    const historyFor = (playerId:string) => stages.flatMap(st=>{
+      const position = placementsByStage[st.id]?.[playerId] ?? 0
+      if (position < 1 || position > Number(st.total_teams)) return []
       return [{id:st.id,name:st.name,day:st.day,month:st.month,position,totalTeams:Number(st.total_teams),points:pointsOfBucket(position,Number(st.total_teams),Number(st.multiplier||1),legendSet)}]
     }).sort((a,b)=>((b.month+3)%12)-((a.month+3)%12)||b.day-a.day)
+    const candidates=rows.map((r,i)=>({id:r.player_id,name:r.name,rank:i+1})).filter(r=>r.id!==selected.player_id)
+    const second=rows.find(r=>r.player_id===comparisonPlayerId && r.player_id!==selected.player_id)
+    const summary=(r:typeof selected)=>({id:r.player_id,name:r.name,rank:rows.indexOf(r)+1,total:r.total,gas:r.gas,history:historyFor(r.player_id)})
+    const onCompare=(id:string)=>{setComparisonPlayerId(id);window.scrollTo({top:0})}
+    if(second) return <AthleteCompare first={summary(selected)} second={summary(second)}
+      edition={editions.find(e=>e.id===editionId)?.name||''} gender={gender}
+      candidates={candidates.filter(r=>r.id!==second.player_id)} onSelect={onCompare}
+      onBack={()=>{setComparisonPlayerId(null);window.scrollTo({top:0})}}/>
     return <AthleteProfile key={editionId+':'+selected.player_id} playerId={selected.player_id}
       name={selected.name} edition={editions.find(e=>e.id===editionId)?.name||''} editionId={editionId}
       gender={gender} rank={rows.indexOf(selected)+1} total={selected.total} gas={selected.gas}
-      history={history} onBack={()=>setSelectedPlayerId(null)} />
+      history={historyFor(selected.player_id)} candidates={candidates} onCompare={onCompare} onBack={()=>{setSelectedPlayerId(null);setComparisonPlayerId(null)}} />
   }
 
   // ------------------------ RENDER ------------------------
@@ -420,7 +430,7 @@ export default function ClassificaInner() {
     </td>
 
     <td className="py-2 whitespace-nowrap pr-3 font-medium" title={r.name}>
-      <button type="button" onClick={()=>{setSelectedPlayerId(r.player_id);window.scrollTo({top:0})}} className="text-left underline decoration-dotted underline-offset-4 hover:text-orange-300 focus-visible:outline focus-visible:outline-orange-400" aria-label={`Apri profilo di ${r.name}`}>{r.name}</button>
+      <button type="button" onClick={()=>{setComparisonPlayerId(null);setSelectedPlayerId(r.player_id);window.scrollTo({top:0})}} className="text-left underline decoration-dotted underline-offset-4 hover:text-orange-300 focus-visible:outline focus-visible:outline-orange-400" aria-label={`Apri profilo di ${r.name}`}>{r.name}</button>
     </td>
 
     <td className={`py-2 text-right font-extrabold pr-2 tabular-nums ${totalCellClass(i + 1)}`}>
