@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom'
 import { score, type ImportStage, type ImportRow, type ScoreCurve } from '../lib/stageImport'
 
 type Event = {id:string;name:string;date:string|null;status:string;has_groups:boolean}
-type Context = {stage:ImportStage; tournaments:Event[]; other:ImportStage[]}
-type Preview = {stage:ImportStage;targets:ImportStage[];events:{id:string;name:string;count:number;offset:number;proposed:number}[];rows:ImportRow[];curves:(ScoreCurve&{bucket:string})[];totalTeams:number;duplicateIds:string[];fingerprint:string}
+type Context = {stage:ImportStage; tournaments:Event[]; other:ImportStage[];existingCount:number}
+type Preview = {stage:ImportStage;targets:ImportStage[];events:{id:string;name:string;count:number;offset:number;proposed:number}[];rows:ImportRow[];curves:(ScoreCurve&{bucket:string})[];totalTeams:number;duplicateIds:string[];fingerprint:string;existingColumns:{id:string;name:string;gender:string;count:number}[]}
 const genderLabel=(g:string)=>g==='M'?'Maschile':'Femminile'
 async function request(body:object){
   const r=await fetch('/api/ranking/import-stage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -69,9 +69,15 @@ export default function StageImportDialog({stageId,onClose,onSaved}:{stageId:str
   const replacements=selected.reduce((n,r)=>n+r.members.filter(p=>p.stageId&&p.existingPosition!==null&&draft[r.id].pos!==''&&Number(draft[r.id].pos)!==p.existingPosition).length,0)
   const save=async()=>{
     if(!data||busy||invalid||duplicate||(mismatched&&!acceptDifferentTotal)||!members.length)return
+    const existing=data.existingColumns||[]
+    if(existing.length){
+      const targets=existing.map(c=>c.name+' · '+genderLabel(c.gender)+' ('+c.count+' piazzamenti)').join('\n')
+      if(!window.confirm('ATTENZIONE: stai importando in una classifica già iniziata.\n\n'+targets+'\n\nHai selezionato la colonna giusta?'))return
+      if(!window.confirm('ULTIMA CONFERMA\n\n'+targets+'\n\n'+(replacements>0?replacements+' piazzamenti esistenti verranno aggiornati.':'I piazzamenti esistenti non modificati saranno conservati.')+'\n\nVuoi salvare comunque?'))return
+    }
     setBusy(true);setError('')
     try{
-      const j=await request({action:'confirm',...payload(),fingerprint:data.fingerprint,acceptDifferentTotal,items:selected.map(r=>({id:r.id,position:draft[r.id].pos===''?null:Number(draft[r.id].pos)}))})
+      const j=await request({action:'confirm',...payload(),fingerprint:data.fingerprint,acceptDifferentTotal,acknowledgeExisting:existing.length>0,items:selected.map(r=>({id:r.id,position:draft[r.id].pos===''?null:Number(draft[r.id].pos)}))})
       setSaved(j)
       await onSaved()
     }catch(e:any){setError(e.message)}finally{setBusy(false)}
@@ -87,11 +93,13 @@ export default function StageImportDialog({stageId,onClose,onSaved}:{stageId:str
       <div className="overflow-y-auto overscroll-contain p-4 space-y-4">
         {saved?<div className="p-5 rounded-xl border border-emerald-500/50 bg-emerald-500/10"><h3 className="font-bold text-lg text-emerald-400">Importazione completata</h3><p>{saved.added} nuovi atleti aggiunti · {saved.results} piazzamenti salvati.</p><p className="mt-2 text-sm">Puoi modificare tutti i risultati direttamente nella classifica.</p></div>:<>
         {ctx&&<div className="space-y-3">
+          {!data&&ctx.existingCount>0&&<div role="alert" className="rounded-lg border border-amber-400/70 bg-amber-400/10 p-3 text-sm"><strong>Attenzione: colonna già iniziata.</strong> {ctx.existingCount} piazzamenti presenti in {ctx.stage.name}. Per salvare servirà una doppia conferma.</div>}
+          {!ctx.tournaments.length&&<div className="rounded-lg border border-slate-600/70 p-3 text-sm">Nessun torneo ancora aperto in questo tour.</div>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm space-y-1"><span className="font-semibold">1 · Torneo principale / livello superiore</span><select className="input w-full" disabled={busy} value={first} onChange={e=>setSelection(()=>{setFirst(e.target.value);if(e.target.value===second)setSecond('')})}><option value="">Seleziona torneo</option>{options('')}</select></label>
             <label className="text-sm space-y-1"><span className="font-semibold">2 · Secondo torneo (facoltativo)</span><select className="input w-full" disabled={busy} value={second} onChange={e=>setSelection(()=>setSecond(e.target.value))}><option value="">Nessuno</option>{options(first)}</select></label>
           </div>
-          <div className="text-xs opacity-75">Se usi due tornei, il secondo inizia dopo l’ultima coppia del primo. Le coppie in attesa non vengono importate.</div>
+          <div className="text-xs opacity-75">Sono visibili solo i tornei ancora aperti. Se usi due tornei, il secondo inizia dopo l’ultima coppia del primo. Le coppie in attesa non vengono importate.</div>
           <div className="grid sm:grid-cols-2 gap-2">
             {(['results','names'] as const).map(m=><button type="button" key={m} onClick={()=>setSelection(()=>setMode(m))} disabled={busy} className={'text-left border rounded-xl px-3 py-3 '+(mode===m?'border-orange-400 bg-orange-500/10':'border-slate-600/60')}><span className="font-bold block">{m==='results'?'🏆 Importa risultati':'👥 Importa partecipanti'}</span><span className="text-xs opacity-80">{m==='results'?'Propone piazzamenti e punti; tutti modificabili.':'Solo i nomi delle coppie; piazzamenti facoltativi.'}</span></button>)}
           </div>
@@ -99,6 +107,7 @@ export default function StageImportDialog({stageId,onClose,onSaved}:{stageId:str
           <button className="btn w-full sm:w-auto" disabled={busy||!first} onClick={load}>{busy?'Caricamento…':data?'Ricarica anteprima':'Carica anteprima'}</button>
         </div>}
         {data&&<>
+          {data.existingColumns.length>0&&<div role="alert" className="rounded-lg border border-amber-400/70 bg-amber-400/10 p-3 text-sm"><strong>Attenzione: classifica già iniziata.</strong>{data.existingColumns.map(c=><div key={c.id} className="mt-1">{c.name} · {genderLabel(c.gender)}: {c.count} piazzamenti già inseriti.</div>)}<div className="mt-1">Verifica la colonna selezionata. Prima di salvare ti verrà chiesta una doppia conferma.</div></div>}
           <div className="grid gap-2 sm:grid-cols-2">{data.events.map((e,i)=><div key={e.id} className="rounded-lg border border-slate-600/70 p-3"><div className="text-xs text-orange-400 font-semibold">LIVELLO {i+1}</div><div className="font-bold">{e.name}</div><div className="text-sm opacity-80">{e.count} coppie · posizioni {e.offset+1}–{e.offset+e.count}{mode==='results'?' · '+e.proposed+' proposte':''}</div></div>)}</div>
           {mismatched&&<div className="rounded-lg border border-amber-400/70 bg-amber-400/10 p-3 text-sm">Attenzione: {data.totalTeams} coppie effettive, ma la colonna è impostata a {data.stage.total_teams}. I punti saranno calcolati con il totale impostato nella colonna. <label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={acceptDifferentTotal} onChange={e=>setAcceptDifferentTotal(e.target.checked)} disabled={busy}/>Mantieni il totale della colonna</label></div>}
           {data.duplicateIds.length>0&&<div className="rounded-lg border border-amber-400/70 p-3 text-sm">Alcuni atleti partecipano a più coppie: le righe duplicate sono deselezionate. Puoi scegliere quale risultato importare.</div>}

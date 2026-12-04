@@ -29,7 +29,7 @@ async function context(c:Query,stageId:string){
   let selected=tours.filter(t=>t.id===stage.tour_id||normalizeName(t.name)===normalizeName(stage.edition_name))
   if(!selected.length&&years)selected=tours.filter(t=>Number(t.season_start)===years[0]&&Number(t.season_end)===years[1])
   ensure(selected.length===1,'Non è stato possibile associare il tour della classifica ai tornei.')
-  const tournamentRows=await read(c.from('tournaments').select('id,name,event_date,start_date,status').eq('tour_id',selected[0].id))
+  const tournamentRows=await read(c.from('tournaments').select('id,name,event_date,start_date,status').eq('tour_id',selected[0].id).eq('status','open'))
   const groupRows=tournamentRows.length?await read(c.from('group_states').select('tournament_id,assign:state->assign').in('tournament_id',tournamentRows.map(t=>t.id))):[]
   const hasGroups=new Set(groupRows.filter(g=>g.assign&&Object.values(g.assign).some(uuid)).map(g=>g.tournament_id))
   const tournaments=tournamentRows.map(t=>({id:t.id,name:t.name,date:t.event_date||t.start_date,status:t.status,has_groups:hasGroups.has(t.id)}))
@@ -43,17 +43,22 @@ async function context(c:Query,stageId:string){
 async function preview(c:Query,body:any){
   const ctx=await context(c,body.stageId)
   const ids=body.tournamentIds
-  ensure(Array.isArray(ids)&&ids.length>=1&&ids.length<=2&&new Set(ids).size===ids.length&&ids.every((id:any)=>ctx.tournaments.some(t=>t.id===id&&t.has_groups)),'Seleziona uno o due tornei con gironi disponibili')
+  ensure(Array.isArray(ids)&&ids.length>=1&&ids.length<=2&&new Set(ids).size===ids.length&&ids.every((id:any)=>ctx.tournaments.some(t=>t.id===id&&t.has_groups)),'Seleziona uno o due tornei ancora aperti con gironi disponibili')
   ensure(body.mode==='names'||body.mode==='results','Modalità non valida')
   const target=[ctx.stage]
   if(body.otherStageId){const other=ctx.other.find(s=>s.id===body.otherStageId);ensure(other,'Tappa dell’altra classifica non valida');target.push(other!)}
   const curves=await read(c.from('rank_legend_curve').select('bucket,base,min_last,curve_percent').order('bucket'))
   const ranked:any[]=[]
+  const existingColumns:{id:string;name:string;gender:string;count:number}[]=[]
+  const existingSnapshot:{stageId:string;results:{player_id:string;position:number}[]}[]=[]
   for(const stage of target){
     const [players,results]=await Promise.all([
       read(c.from('rank_player').select('player_id,player_ref,display_name').eq('edition_id',stage.edition_id).order('player_id')),
-      read(c.from('rank_stage_result').select('player_id,position').eq('stage_id',stage.id))
+      read(c.from('rank_stage_result').select('player_id,position').eq('stage_id',stage.id).order('player_id'))
     ])
+    const placed=results.filter(r=>r.position!==null&&Number(r.position)>0)
+    existingSnapshot.push({stageId:stage.id,results:placed})
+    if(placed.length)existingColumns.push({id:stage.id,name:stage.name,gender:stage.gender,count:placed.length})
     const pos=new Map(results.map(r=>[r.player_id,r.position]))
     for(const p of players)ranked.push({...p,stage_id:stage.id,position:pos.get(p.player_id)??null})
   }
@@ -101,8 +106,8 @@ async function preview(c:Query,body:any){
   const counts=new Map<string,number>()
   for(const r of rows)for(const p of r.members)if(p.stageId)counts.set(p.id,(counts.get(p.id)||0)+1)
   const duplicateIds=[...counts].filter(([,count])=>count>1).map(([id])=>id)
-  const view={stage:ctx.stage,targets:target,events,rows,curves,duplicateIds,totalTeams:offset}
-  const fingerprint=createHash('sha256').update(JSON.stringify(view)).digest('hex')
+  const view={stage:ctx.stage,targets:target,events,rows,curves,duplicateIds,totalTeams:offset,existingColumns}
+  const fingerprint=createHash('sha256').update(JSON.stringify({view,existingSnapshot})).digest('hex')
   return {...view,fingerprint}
 }
 
@@ -111,11 +116,17 @@ export async function POST(req:NextRequest){
     requireAdmin(req)
     const body=await req.json()
     const db=getSupabaseAdmin()
-    if(body.action==='list')return NextResponse.json(await context(db,body.stageId))
+    if(body.action==='list'){
+      const ctx=await context(db,body.stageId)
+      const {count,error}=await db.from('rank_stage_result').select('player_id',{count:'exact',head:true}).eq('stage_id',ctx.stage.id).gt('position',0)
+      if(error)throw new Error(error.message)
+      return NextResponse.json({...ctx,existingCount:count??0})
+    }
     if(body.action==='preview')return NextResponse.json(await preview(db,body))
     ensure(body.action==='confirm','Operazione non valida')
     const data=await preview(db,body)
       ensure(data.fingerprint===body.fingerprint,'I dati sono cambiati. Ricarica l’anteprima prima di confermare.')
+      ensure(!data.existingColumns.length||body.acknowledgeExisting===true,'La colonna contiene già piazzamenti: conferma esplicitamente prima di importare.')
       ensure(data.stage.total_teams===data.totalTeams||body.acceptDifferentTotal===true,'Verifica e conferma il totale squadre della colonna.')
       ensure(Array.isArray(body.items)&&body.items.length<=data.rows.length,'Selezione non valida')
       const seen=new Set<string>(),seenRows=new Set<string>(),seenRank=new Set<string>()
