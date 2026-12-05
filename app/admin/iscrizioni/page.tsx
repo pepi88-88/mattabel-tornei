@@ -7,7 +7,7 @@
  *   B: PlayerPicker (solo se Tipo=Giocatore) + select Tipo a destra
  * - Lista iscritti con DnD + Elimina
  */
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { useEffect, useMemo, useState } from 'react'
 import RegistrationList from '@/components/RegistrationList'
 import PlayerPicker, { type Player as PickerPlayer } from '@/components/PlayerPicker'
@@ -63,6 +63,7 @@ useEffect(() => {
   // iscritti
   const key = tId ? `/api/registrations/by-tournament?tournament_id=${tId}` : null
 const { data: regs, mutate } = useSWR(key, fetcher)
+const { mutate: mutateCache } = useSWRConfig()
 
 // max squadre della tappa selezionata (normalizzato a numero >= 0)
 const maxTeamsRaw =
@@ -83,41 +84,35 @@ const items = useMemo(() => {
 }, [regs, maxTeams])
 
 
-  async function onReorder(ids: string[]) {
-  if (!regs?.items || !key) return
-
-  // ricostruisco l’array riordinato a partire dagli ids
-  const byId = new Map(regs.items.map((r: any) => [r.id, r]))
-  const reordered = ids.map(id => byId.get(id)).filter(Boolean)
-
-  // tengo copia per rollback
-  const prev = regs
-
-  // 1) aggiornamento OTTIMISTICO (UI subito aggiornata)
-  await mutate(
-    { ...prev, items: reordered },
-    { optimisticData: { ...prev, items: reordered }, rollbackOnError: true, revalidate: false }
-  )
-
-  // 2) PATCH al server
-  const res = await fetch('/api/registrations/reorder', {
-  method: 'PATCH',
-  headers: { 'Content-Type': 'application/json', 'x-role': 'admin' },
-  body: JSON.stringify({ tournament_id: tId, orderedRegistrationIds: ids }),
-})
-
-
-  // 3) errore → rollback + alert
-  if (!res.ok) {
-    await mutate(prev, { revalidate: false })
-    const js = await res.json().catch(()=>({}))
-    alert(js?.error || 'Impossibile salvare il nuovo ordine.')
-    return
+  async function onReorder(ids: string[]): Promise<boolean> {
+    if (!regs?.items || !key) return false
+    const byId = new Map(regs.items.map((r: any) => [r.id, r]))
+    if (ids.length !== byId.size || new Set(ids).size !== ids.length || ids.some(id => !byId.has(id))) {
+      alert('La lista è cambiata. Aggiorna e riprova.')
+      return false
+    }
+    const prev = regs
+    const reordered = ids.map(id => byId.get(id))
+    try {
+      await mutateCache(key, { ...prev, items: reordered }, { revalidate: false })
+      const res = await fetch('/api/registrations/reorder', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-role': 'admin' },
+        body: JSON.stringify({ tournament_id: tId, orderedRegistrationIds: ids }),
+      })
+      if (!res.ok) {
+        const js = await res.json().catch(() => ({}))
+        throw new Error(js?.error || 'Impossibile salvare il nuovo ordine.')
+      }
+    } catch (error) {
+      await mutateCache(key, prev, { revalidate: false }).catch(() => {})
+      await mutateCache(key).catch(() => {})
+      alert(error instanceof Error ? error.message : 'Impossibile salvare il nuovo ordine.')
+      return false
+    }
+    await mutateCache(key).catch(() => {})
+    return true
   }
-
-  // 4) revalidate silenziosa
-  await mutate()
-}
 
   async function deleteTeam(regId: string) {
     const res = await fetch(`/api/registrations?id=${regId}`, {
@@ -463,9 +458,9 @@ return
       <div className="mt-registrations-list-card card p-4 space-y-3">
         <div className="mt-registrations-list-heading flex items-center justify-between">
           <h3 className="font-semibold text-lg">Iscritti</h3>
-          <div className="text-xs text-neutral-400">Trascina per riordinare</div>
+          <div className="text-xs text-neutral-400">Trascina (su touch tieni premuto) o usa Sposta</div>
         </div>
-        <div className="mt-registrations-list"><RegistrationList items={items} onReorder={onReorder} onDelete={deleteTeam} onEdit={startEdit} /></div>
+        <div className="mt-registrations-list"><RegistrationList key={tId} items={items} onReorder={onReorder} onDelete={deleteTeam} onEdit={startEdit} /></div>
       </div>
 
     </div>
