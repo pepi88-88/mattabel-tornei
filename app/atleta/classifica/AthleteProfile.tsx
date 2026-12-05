@@ -2,6 +2,7 @@
 
 import useSWR from 'swr'
 import styles from './athlete-profile.module.css'
+import AthleteBadges from './AthleteBadges'
 
 import {AthleteSearch, type History, type Candidate} from './AthleteCompare'
 type Props = {
@@ -30,6 +31,7 @@ export default function AthleteProfile(p:Props){
     <div className={styles.identity}><p className={styles.kicker}>PROFILO ATLETA</p><h1>{p.name}</h1><p className={styles.muted}>{p.edition} · {p.gender==='M'?'Maschile':'Femminile'}</p></div>
   </div>
   <div className={styles.stats}>{stats.map(s=><div key={s.label} className={styles.stat}><strong>{s.value}</strong><span>{s.label}</span></div>)}</div>
+  <AthleteBadges history={p.history} rank={p.rank} total={p.total} gas={p.gas}/>
   <AthleteSearch candidates={p.candidates} onSelect={p.onCompare}/>
   <div className={styles.historyHeader}><h2>Storico tornei</h2><span className={styles.muted}>{p.history.length} tappe</span></div>
   {error&&<div className={styles.muted}>I compagni non sono disponibili al momento. <button type="button" className={styles.retry} onClick={()=>void mutate()}>Riprova</button></div>}
