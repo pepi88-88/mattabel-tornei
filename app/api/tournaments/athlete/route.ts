@@ -21,21 +21,17 @@ export async function GET(req: Request) {
     if (!active.length) return NextResponse.json({ items: [] }, { headers: { 'Cache-Control': 'no-store' } })
     const ids = active.map(t => t.id)
 
-    const [groups, brackets] = await Promise.all([
-      db.from('group_states').select('tournament_id, is_public, times:state->times').in('tournament_id', ids),
-      db.from('bracket_states').select('tournament_id, is_public').in('tournament_id', ids),
-    ])
-    if (groups.error) throw groups.error
-    if (brackets.error) throw brackets.error
-    const groupById = new Map((groups.data ?? []).map(g => [g.tournament_id, g]))
-    const bracketById = new Map((brackets.data ?? []).map(b => [b.tournament_id, b.is_public]))
+    const publication = await db.rpc('mattabel_athlete_publication', { p_tournament_ids: ids })
+    if (publication.error) throw publication.error
+    type Publication = { tournament_id: string; groups_public: boolean; brackets_public: boolean; times: unknown }
+    const publicationById = new Map<string, Publication>(((publication.data ?? []) as Publication[]).map(p => [p.tournament_id, p]))
 
     const items = await Promise.all(active.map(async t => {
-      const group = groupById.get(t.id)
-      const groupsPublic = group?.is_public === true
-      const bracketsPublic = bracketById.get(t.id) === true
+      const visibility = publicationById.get(t.id)
+      const groupsPublic = visibility?.groups_public === true
+      const bracketsPublic = visibility?.brackets_public === true
       const online = groupsPublic || bracketsPublic
-      const phase = tournamentHasStarted(t.event_date, group?.times)
+      const phase = tournamentHasStarted(t.event_date, visibility?.times)
         ? 'live' : online ? 'groups' : 'registration'
       let registrationsCount: number | null = null
       if (!online) {

@@ -66,9 +66,15 @@ export default function AthleteTappePage() {
     })()
   }, [])
 
-  const { data, error, isLoading, mutate } = useSWR<{items:Tournament[]}>(
-    tourId ? '/api/tournaments/athlete?tour_id=' + encodeURIComponent(tourId) : null,
-    fetcher, { refreshInterval: 5000, focusThrottleInterval: 0, dedupingInterval: 1000, revalidateOnFocus: true, revalidateOnReconnect: true }
+  const tournamentKey = tourId ? '/api/tournaments/athlete?tour_id=' + encodeURIComponent(tourId) : null
+  // Do not briefly display old visibility flags from the shared SWR cache on entry.
+  const [freshKey, setFreshKey] = React.useState('')
+  const { data, error, mutate } = useSWR<{items:Tournament[]}>(
+    tournamentKey, fetcher, {
+      refreshInterval: 5000, focusThrottleInterval: 0, dedupingInterval: 0,
+      revalidateOnMount: true, revalidateOnFocus: true, revalidateOnReconnect: true,
+      onSuccess: (_data, key) => setFreshKey(key),
+    }
   )
   // Standalone iOS and restored tabs may not emit a normal window focus.
   React.useEffect(() => {
@@ -88,7 +94,7 @@ export default function AthleteTappePage() {
       <div className={styles.tourPicker}>
         <label htmlFor="athlete-tour" className={styles.tourLabel}>Tour</label>
         <select id="athlete-tour" className="input max-w-full" value={tourId}
-          onChange={e => { setTourId(e.target.value); localStorage.setItem('selectedTourId', e.target.value) }}>
+          onChange={e => { if (e.target.value !== tourId) setFreshKey(''); setTourId(e.target.value); localStorage.setItem('selectedTourId', e.target.value) }}>
           {tours.map(tr => <option key={tr.id} value={tr.id}>
             {tr.name}{tr.season_start && tr.season_end ? ` (${tr.season_start}/${tr.season_end})` : ''}
           </option>)}
@@ -98,8 +104,8 @@ export default function AthleteTappePage() {
     </div>
     <div className="mt-athlete-tournament-list card p-4">
       {!tourId ? <div className="text-sm text-neutral-500">Seleziona un tour.</div>
-        : isLoading && !data ? <div className="text-sm text-neutral-500">Caricamento…</div>
         : error ? <div role="alert" className="text-sm">Caricamento non riuscito. <button className="underline" onClick={() => void mutate()}>Riprova</button></div>
+        : freshKey !== tournamentKey || !data ? <div className="text-sm text-neutral-500">Caricamento…</div>
         : !tappe.length ? <div className="text-sm text-neutral-500">Nessuna tappa disponibile per questo tour.</div>
         : <ul className={styles.list}>
           {tappe.map(t => {

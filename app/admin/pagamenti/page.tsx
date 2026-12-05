@@ -106,7 +106,7 @@ export default function PagamentiPage() {
     const changes=pendingPayments.filter(x=>x.id===r.id)
     return changes.reduce((acc:any,x)=>({...acc,['paid_'+x.side.toLowerCase()]:x.value}),r)
   })
-  const [view,setView] = useState<'lista'|'gironi'>('lista')
+  const [view,setView] = useState<'lista'|'gironi'>('gironi')
   // Il riepilogo economico non deve comparire in presenza di atleti.
   const [showStats,setShowStats] = useState(false)
   const {data:groupsResponse} = useSWR(
