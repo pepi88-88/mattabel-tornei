@@ -728,39 +728,42 @@ export default function AthleteTabellonePage() {
 
   useEffect(() => {
     let cancelled = false
-    if (!tId) { setBrackets([]); setActiveId(null); setWinnersById({}); setItaScoresById({}); setIsPublic(false); return }
-
-    ;(async () => {
+    let pending = false
+    setBrackets([]); setActiveId(null); setWinnersById({}); setItaScoresById({})
+    setCourtsByBracket({}); setBracketScoresById({}); setIsPublic(false)
+    if (!tId) return
+    const refresh = async () => {
+      if (cancelled || pending || document.visibilityState === 'hidden') return
+      pending = true
       try {
-        const r = await fetch(`/api/brackets/public?tournament_id=${encodeURIComponent(tId)}`, {
-          cache: 'no-store',
-        })
+        const r = await fetch(`/api/brackets/public?tournament_id=${encodeURIComponent(tId)}`, {cache:'no-store'})
+        if (!r.ok) return
         const js = await r.json()
-        const raw = js?.state
-
-        const items   = Array.isArray(raw) ? raw : (raw?.items || [])
-        const winners = Array.isArray(raw) ? {}   : (raw?.winnersById   || {})
-        const ita     = Array.isArray(raw) ? {}   : (raw?.itaScoresById || {})
-        const courts = Array.isArray(raw) ? {} : (raw?.courtsByBracket || {})
-        const bracketScores = Array.isArray(raw) ? {} : (raw?.bracketScoresById || {})
-
+        const raw = js?.is_public === true ? js?.state : null
+        const items = Array.isArray(raw) ? raw : (raw?.items || [])
         const normalized = items.map(normalizeBracket)
-
         if (cancelled) return
         setBrackets(normalized)
-        setActiveId(normalized[0]?.id ?? null)
-        setWinnersById(winners)
-        setCourtsByBracket(courts)
-        setBracketScoresById(bracketScores)
-        setItaScoresById(ita)
-        setIsPublic(Boolean(js?.is_public))
+        setActiveId(previous => normalized.some((b: BracketType) => b.id === previous) ? previous : normalized[0]?.id ?? null)
+        setWinnersById(Array.isArray(raw) ? {} : (raw?.winnersById || {}))
+        setCourtsByBracket(Array.isArray(raw) ? {} : (raw?.courtsByBracket || {}))
+        setBracketScoresById(Array.isArray(raw) ? {} : (raw?.bracketScoresById || {}))
+        setItaScoresById(Array.isArray(raw) ? {} : (raw?.itaScoresById || {}))
+        setIsPublic(js?.is_public === true)
       } catch {
-        if (cancelled) return
-        setBrackets([]); setActiveId(null); setWinnersById({}); setItaScoresById({}); setIsPublic(false)
-      }
-    })()
-
-    return () => { cancelled = true }
+        // Keep the last successful response during network interruption.
+      } finally { pending = false }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 10000)
+    document.addEventListener('visibilitychange',refresh)
+    window.addEventListener('focus',refresh)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange',refresh)
+      window.removeEventListener('focus',refresh)
+    }
   }, [tId])
 
   // Aggiorna i nomi qualificati mentre vengono inseriti i risultati dei gironi.

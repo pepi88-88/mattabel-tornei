@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
 
   if (!data?.is_public) {
     // non pubblico → dillo chiaramente lato atleta
-    return NextResponse.json({ is_public: false })
+    return NextResponse.json({ is_public: false }, {headers:{'Cache-Control':'no-store'}})
   }
-  return NextResponse.json({ is_public: true, state: data.state || {} })
+  return NextResponse.json({ is_public: true, state: data.state || {} }, {headers:{'Cache-Control':'no-store'}})
 }

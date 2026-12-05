@@ -1452,13 +1452,14 @@ async function persistStates(
       bracketScoresById: bracketState.bracketScoresById || {},
       regia: bracketState.regia || { items: {} },
     },
-    is_public: Boolean(bData?.is_public ?? false),
+    // Existing visibility belongs to the publication controls, never Regia.
     updated_at: new Date().toISOString(),
   }
 
   const [{ error: gErr }, { error: bErr }] = await Promise.all([
     s.from('group_states').upsert(gPayload, { onConflict: 'tournament_id' }),
-    s.from('bracket_states').upsert(bPayload, { onConflict: 'tournament_id' }),
+    bData ? s.from('bracket_states').update(bPayload).eq('tournament_id',tournament_id)
+      : s.from('bracket_states').upsert(bPayload, { onConflict: 'tournament_id', ignoreDuplicates: true }),
   ])
 
   if (gErr) throw new Error(gErr.message)

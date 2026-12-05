@@ -23,17 +23,17 @@ export async function GET(req: Request) {
 
     const [groups, brackets] = await Promise.all([
       db.from('group_states').select('tournament_id, is_public, times:state->times').in('tournament_id', ids),
-      db.from('bracket_states').select('tournament_id').in('tournament_id', ids).eq('is_public', true),
+      db.from('bracket_states').select('tournament_id, is_public').in('tournament_id', ids),
     ])
     if (groups.error) throw groups.error
     if (brackets.error) throw brackets.error
     const groupById = new Map((groups.data ?? []).map(g => [g.tournament_id, g]))
-    const bracketIds = new Set((brackets.data ?? []).map(b => b.tournament_id))
+    const bracketById = new Map((brackets.data ?? []).map(b => [b.tournament_id, b.is_public]))
 
     const items = await Promise.all(active.map(async t => {
       const group = groupById.get(t.id)
       const groupsPublic = group?.is_public === true
-      const bracketsPublic = bracketIds.has(t.id)
+      const bracketsPublic = bracketById.get(t.id) === true
       const online = groupsPublic || bracketsPublic
       const phase = tournamentHasStarted(t.event_date, group?.times)
         ? 'live' : online ? 'groups' : 'registration'

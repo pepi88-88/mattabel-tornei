@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseServer'
 import { requireAdmin } from '@/lib/auth'
+import { canPublishBrackets } from '../../../../lib/bracketAutoPublication'
 
 export async function GET(req: NextRequest) {
   if (!requireAdmin(req)) return new NextResponse('Unauthorized', { status: 401 })
@@ -27,25 +28,31 @@ export async function PUT(req: NextRequest) {
   const body = await req.json().catch(() => null) as { tournament_id?: string; state?: any }
   const tournament_id = String(body?.tournament_id || '').trim()
   const state = body?.state ?? {}
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return NextResponse.json({ error: 'Invalid state' }, {status:400})
   if (!tournament_id) {
     return NextResponse.json({ error: 'Missing tournament_id' }, { status: 400 })
   }
 
-  // 👇 prende il flag dalla UI admin (state.isPublic)
-  const is_public = Boolean(state?.isPublic)
-
-  const { error } = await s
-    .from('group_states')
-    .upsert(
-      { tournament_id, state, is_public, updated_at: new Date().toISOString() },
-      { onConflict: 'tournament_id' }
-    )
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true })
+  const { data: current, error: readError } = await s.from('group_states')
+    .select('state, is_public, updated_at').eq('tournament_id', tournament_id).maybeSingle()
+  if (readError) return NextResponse.json({ error: readError.message }, { status: 500 })
+  return saveGroupState(s, tournament_id, current, state)
 }
 
-
+async function saveGroupState(s: ReturnType<typeof supabaseAdmin>, tournamentId: string,
+  previous: { state: any; is_public: boolean; updated_at: string } | null, next: Record<string, any>) {
+  const normalized={...next,isPublic:typeof next.isPublic==='boolean'?next.isPublic:previous?.is_public===true}
+  const { data, error } = await s.rpc('mattabel_save_group_state', {
+    p_tournament_id: tournamentId,
+    p_state: normalized,
+    p_expected_updated_at: previous?.updated_at ?? null,
+    p_previous_ready: canPublishBrackets(previous?.state, previous?.is_public),
+    p_next_ready: canPublishBrackets(normalized),
+  })
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data?.ok) return NextResponse.json({ error: 'Concurrent save' }, { status: 409 })
+  return NextResponse.json({ ok: true, updated_at: data.updated_at, auto_published: data.auto_published === true })
+}
 
 // Aggiornamento parziale con controllo di concorrenza: non sostituisce l'intero JSON.
 export async function PATCH(req: NextRequest) {
@@ -68,31 +75,20 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Missing state version' }, { status: 428 })
   }
   const { data: current, error: readError } = await s.from('group_states')
-    .select('state, updated_at').eq('tournament_id', tournament_id).maybeSingle()
+    .select('state, is_public, updated_at').eq('tournament_id', tournament_id).maybeSingle()
   if (readError) return NextResponse.json({ error: readError.message }, { status: 500 })
   if (!current && body.base_updated_at === 'new') {
-    const state = { ...changes }
-    const { error } = await s.from('group_states').insert({ tournament_id, state, is_public: Boolean(state.isPublic), updated_at: new Date().toISOString() })
-    if (error) return NextResponse.json({ error: 'Concurrent creation or database error' }, { status: error.code === '23505' ? 409 : 500 })
-    const { data: created } = await s.from('group_states').select('updated_at').eq('tournament_id', tournament_id).single()
-    return NextResponse.json({ ok: true, updated_at: created?.updated_at })
+    return saveGroupState(s, tournament_id, null, { ...changes })
   }
   if (!current || current.updated_at !== body.base_updated_at) {
     return NextResponse.json({ error: 'State changed on server', state: current?.state ?? null,
       updated_at: current?.updated_at ?? null }, { status: 409 })
   }
   const previous = (current.state || {}) as Record<string, any>
-  const next = { ...previous, ...changes }
+  const next: Record<string, any> = { ...previous, ...changes, isPublic: typeof changes.isPublic === 'boolean' ? changes.isPublic : current.is_public }
   // Protezione strutturale: non cancellare accidentalmente una configurazione esistente.
   if (previous.groupsCount > 0 && (!Number.isInteger(Number(next.groupsCount)) || Number(next.groupsCount) < 1)) {
     return NextResponse.json({ error: 'Invalid groupsCount' }, { status: 400 })
   }
-  const updated_at = new Date(Date.now() + 1).toISOString()
-  const { data, error } = await s.from('group_states')
-    .update({ state: next, is_public: Boolean(next.isPublic), updated_at })
-    .eq('tournament_id', tournament_id).eq('updated_at', current.updated_at)
-    .select('updated_at').maybeSingle()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!data) return NextResponse.json({ error: 'Concurrent save' }, { status: 409 })
-  return NextResponse.json({ ok: true, updated_at: data.updated_at })
+  return saveGroupState(s, tournament_id, current, next)
 }

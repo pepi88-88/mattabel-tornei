@@ -1037,8 +1037,19 @@ useEffect(() => {
   const [matchFields, setMatchFields] = useState<Record<string,string[]>>({})
   const [matchOrder, setMatchOrder] = useState<Record<string,number[]>>({})
   const [groupsConfirmed, setGroupsConfirmed] = useState(false)
-  const [bracketsPublic, setBracketsPublic] = useState(false)
+  const [loadedBracketsPublic, setBracketsPublic] = useState(false)
   const [publishingBrackets, setPublishingBrackets] = useState(false)
+  // Lightweight authoritative visibility; never reload or overwrite local result drafts.
+  const { data: bracketVisibility, mutate: refreshBracketVisibility } = useSWR<{is_public:boolean}>(
+    tId ? '/api/brackets/state?visibility=1&tournament_id='+encodeURIComponent(tId) : null,
+    async (url: string) => {
+      const response=await fetch(url,{cache:'no-store',headers:{'x-role':'admin'}})
+      if(!response.ok)throw Error('Visibilità non disponibile')
+      return response.json()
+    },
+    {refreshInterval:10000,focusThrottleInterval:0, dedupingInterval:1000}
+  )
+  const bracketsPublic = bracketVisibility?.is_public ?? loadedBracketsPublic
 // controllo caricamento per evitare cross-save fra tappe
 const [isLoadingState, setIsLoadingState] = useState(false)
 const [loadedFor, setLoadedFor] = useState<string>('') // tId per cui lo stato è “coerente”
@@ -1127,6 +1138,7 @@ const [loadedFor, setLoadedFor] = useState<string>('') // tId per cui lo stato �
       throw new Error(js?.error || 'Impossibile aggiornare la visibilità dei tabelloni')
     }
     setBracketsPublic(next)
+    void refreshBracketVisibility({is_public:next},{revalidate:true}).catch(()=>{})
   } catch (err: any) {
     window.alert(err?.message || 'Errore di pubblicazione: stato invariato')
   } finally {
@@ -1317,7 +1329,7 @@ useEffect(() => {
    project:r=>({times:r.state?.times||{},scores:r.state?.scores||{},matchFields:r.state?.matchFields||{}}),
    write:(remote,merged)=>fetch('/api/groups/state',{method:'PATCH',headers:{'Content-Type':'application/json','x-role':'admin'},body:JSON.stringify({tournament_id:id,base_updated_at:remote.updated_at,changes:merged})}),
    acknowledge:s=>{lastResultsSnapshot.current=s}
-  }).then(()=>{setResultsSaveError('');setOfflineConflict(false)}).catch(e=>{setOfflineConflict(e instanceof SaveConflict);setResultsSaveError(saveMessage(e))}).finally(()=>setResultsSaving(false))
+  }).then(()=>{setResultsSaveError('');setOfflineConflict(false);void refreshBracketVisibility().catch(()=>{})}).catch(e=>{setOfflineConflict(e instanceof SaveConflict);setResultsSaveError(saveMessage(e))}).finally(()=>setResultsSaving(false))
  },350)
  return ()=>clearTimeout(timer)
 },[tId,times,scores,matchFields,isLoadingState,loadedFor,offlineRetry,offlineConflict])

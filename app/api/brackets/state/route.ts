@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseServer'
 import { requireAdmin } from '@/lib/auth'
+import { canPublishBrackets } from '../../../../lib/bracketAutoPublication'
 
 export async function GET(req: NextRequest) {
   const isAdmin = requireAdmin(req)            // <-- può essere false ora
@@ -10,6 +11,13 @@ export async function GET(req: NextRequest) {
   const tournament_id = sp.get('tournament_id') || ''
   if (!tournament_id) {
     return NextResponse.json({ error: 'Missing tournament_id' }, { status: 400 })
+  }
+
+  if (sp.get('visibility') === '1') {
+    const { data, error } = await s.from('bracket_states').select('is_public')
+      .eq('tournament_id', tournament_id).maybeSingle()
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ is_public: data?.is_public === true }, { headers: { 'Cache-Control': 'no-store' } })
   }
 
   const { data, error } = await s
@@ -103,8 +111,13 @@ export async function PATCH(req: NextRequest) {
   if (body.is_public && (!Array.isArray(items) || items.length === 0)) {
     return NextResponse.json({ error: 'Crea prima almeno un tabellone' }, { status: 400 })
   }
+  // A manual choice after completed groups consumes the one-time automatic action.
+  const { data: groups, error: groupError } = await s.from('group_states')
+    .select('state,is_public').eq('tournament_id', tournament_id).maybeSingle()
+  if (groupError) return NextResponse.json({ error: groupError.message }, { status: 500 })
+  const done = canPublishBrackets(groups?.state, groups?.is_public)
   const { data: updated, error: updateError } = await s.from('bracket_states')
-    .update({ is_public: body.is_public, updated_at: new Date().toISOString() })
+    .update({ is_public: body.is_public, updated_at: new Date().toISOString(), ...(done ? { groups_auto_publish_done: true } : {}) })
     .eq('tournament_id', tournament_id)
     .select('is_public').maybeSingle()
   if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 })
