@@ -11,42 +11,30 @@ export async function GET(req: Request) {
 
   try {
     const db = getSupabaseAdmin()
-    // Read only; keep the same active-tournament selection as the athlete page.
-    const tournaments = await db.from('tournaments').select('*')
-      .eq('tour_id', tourId).neq('status', 'closed')
-      .order('event_date', { ascending: true, nullsFirst: false })
-      .order('created_at', { ascending: true })
-    if (tournaments.error) throw tournaments.error
-    const active = (tournaments.data ?? []).filter(t => !t.archived)
-    if (!active.length) return NextResponse.json({ items: [] }, { headers: { 'Cache-Control': 'no-store' } })
-    const ids = active.map(t => t.id)
-
-    const publication = await db.rpc('mattabel_athlete_publication', { p_tournament_ids: ids })
-    if (publication.error) throw publication.error
-    type Publication = { tournament_id: string; groups_public: boolean; brackets_public: boolean; times: unknown }
-    const publicationById = new Map<string, Publication>(((publication.data ?? []) as Publication[]).map(p => [p.tournament_id, p]))
-
-    const items = await Promise.all(active.map(async t => {
-      const visibility = publicationById.get(t.id)
-      const groupsPublic = visibility?.groups_public === true
-      const bracketsPublic = visibility?.brackets_public === true
+    // One POST RPC reads the live database, avoiding independent cached GET/HEAD
+    // queries and ensuring counts and publication flags share the same snapshot.
+    const result = await db.rpc('mattabel_athlete_tournaments_live', { p_tour_id: tourId })
+    if (result.error) throw result.error
+    type LiveTournament = {
+      id: string; name: string; event_date: string | null; status: string;
+      registration_url: string | null; groups_public: boolean; brackets_public: boolean;
+      times: unknown; registrations_count: number | null;
+    }
+    const active = (result.data ?? []) as LiveTournament[]
+    const items = active.map(t => {
+      const groupsPublic = t.groups_public === true
+      const bracketsPublic = t.brackets_public === true
       const online = groupsPublic || bracketsPublic
-      const phase = tournamentHasStarted(t.event_date, visibility?.times)
+      const phase = tournamentHasStarted(t.event_date, t.times)
         ? 'live' : online ? 'groups' : 'registration'
-      let registrationsCount: number | null = null
-      if (!online) {
-        const result = await db.from('registrations')
-          .select('id', { count: 'exact', head: true }).eq('tournament_id', t.id)
-        if (result.error) throw result.error
-        registrationsCount = result.count
-      }
+      const registrationsCount = online ? null : t.registrations_count
       // Never return private group data, payment data, or the capacity.
       return {
         id: t.id, name: t.name, event_date: t.event_date ?? null,
         phase, groupsPublic, bracketsPublic, registrationsCount,
         registration_url: !online && t.status === 'open' ? publicRegistrationUrl(t.registration_url) : null,
       }
-    }))
+    })
     return NextResponse.json({ items }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (err) {
     console.error('Athlete tournaments:', err)
