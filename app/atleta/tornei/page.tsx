@@ -15,7 +15,11 @@ type Tournament = {
   registrationsCount: number | null; registration_url: string | null
 }
 
-const fetcher = (url: string) => fetch(url, { cache: 'no-store' }).then(r => {
+// Always request a new URL: installed iOS web apps may retain old responses
+// even after a background/foreground transition. SWR keeps its stable key.
+const fetcher = (url: string) => fetch(url + (url.includes('?') ? '&' : '?') + '_fresh=' + Date.now(), {
+  cache: 'no-store', headers: { 'Cache-Control': 'no-cache, no-store' },
+}).then(r => {
   if (!r.ok) throw new Error(`Fetch failed: ${url}`)
   return r.json()
 })
@@ -80,9 +84,15 @@ export default function AthleteTappePage() {
   React.useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void mutate() }
     window.addEventListener('pageshow', refresh)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('mattabel:refresh-tournaments', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => {
       window.removeEventListener('pageshow', refresh)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('mattabel:refresh-tournaments', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [mutate])

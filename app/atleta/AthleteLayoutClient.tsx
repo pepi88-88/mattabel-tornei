@@ -16,6 +16,12 @@ function NavBtn({ href, label, icon }:{ href:string; label:string; icon:Navigati
   return (
     <Link
       href={href}
+      onClick={event => {
+        if (href === '/atleta/tornei' && pathname === href) {
+          event.preventDefault()
+          window.dispatchEvent(new Event('mattabel:refresh-tournaments'))
+        }
+      }}
       className={[
         'inline-flex items-center justify-center',
         'h-11 px-4 rounded-md my-2 mt-athlete-nav-link',
