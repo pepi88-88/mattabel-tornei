@@ -1,13 +1,15 @@
 'use client'
 
 import {useCallback,useEffect,useRef,useState} from 'react'
-import {hasUnsavedChanges,legacyDraftKeys,discardLegacyDrafts} from '../lib/volatileDrafts'
+import {hasUnsavedChanges} from '../lib/volatileDrafts'
+import {canAutoUpdate} from '../lib/appUpdatePolicy'
 
 const VERSION_KEY='mattabel:app:version'
+const UPDATE_PARAM='_mt_update'
 const CHECK_INTERVAL=5*60*1000
+const RETRY_INTERVAL=5000
+const RELOAD_BACKOFF=60_000
 
-// Nel browser normale (PC o telefono) un semplice refresh carica il deploy
-// aggiornato. Il prompt serve soltanto alle Web App installate standalone.
 function isInstalledApp(){
   if(typeof window==='undefined')return false
   return window.matchMedia('(display-mode: standalone)').matches ||
@@ -15,57 +17,154 @@ function isInstalledApp(){
     Boolean((navigator as Navigator & {standalone?:boolean}).standalone)
 }
 
-export default function AppUpdateNotice(){
+function isStaffPage(){
+  return /^\/(admin|coach)(\/|$)/.test(window.location.pathname)
+}
+
+function isEditing(){
+  const el=document.activeElement
+  return el instanceof HTMLElement && (el.isContentEditable || el.matches('input:not([type=button]):not([type=checkbox]):not([type=radio]),textarea,select'))
+}
+
+function safeStorageSet(key:string,value:string){
+  try{localStorage.setItem(key,value)}catch{}
+}
+
+function allowed(lastActivity:number){
+  return canAutoUpdate({
+    online:navigator.onLine,
+    visible:document.visibilityState==='visible',
+    unsaved:hasUnsavedChanges(),
+    staff:isStaffPage(),
+    editing:isEditing(),
+    idleMs:Date.now()-lastActivity,
+  })
+}
+
+async function activateWaitingWorker(){
+  if(!('serviceWorker' in navigator))return
+  const registration=await navigator.serviceWorker.getRegistration('/')
+  if(!registration)return
+  await Promise.race([
+    registration.update().catch(()=>{}),
+    new Promise<void>(resolve=>window.setTimeout(resolve,3000)),
+  ])
+  const waiting=registration.waiting
+  if(!waiting || !navigator.serviceWorker.controller)return
+  await new Promise<void>(resolve=>{
+    let timer:number
+    const done=()=>{
+      window.clearTimeout(timer)
+      navigator.serviceWorker.removeEventListener('controllerchange',done)
+      resolve()
+    }
+    navigator.serviceWorker.addEventListener('controllerchange',done)
+    timer=window.setTimeout(done,8000)
+    waiting.postMessage({type:'MATTABEL_ACTIVATE_UPDATE'})
+  })
+}
+
+export default function AppUpdateNotice({buildVersion}:{buildVersion:string}){
   const [available,setAvailable]=useState('')
   const [busy,setBusy]=useState(false)
   const [pending,setPending]=useState(false)
-  const [dismissed,setDismissed]=useState('')
   const checking=useRef(false)
+  const applying=useRef(false)
+  const lastActivity=useRef(0)
   const latestRef=useRef('')
-  const activating=useRef(false)
+  const latestCheckedAt=useRef(0)
+
+  useEffect(()=>{
+    // Record the actual loaded build, never merely the version requested by a reload.
+    if(!buildVersion || buildVersion==='local-development')return
+    safeStorageSet(VERSION_KEY,buildVersion)
+    const url=new URL(window.location.href)
+    if(url.searchParams.get(UPDATE_PARAM)===buildVersion){
+      url.searchParams.delete(UPDATE_PARAM)
+      window.history.replaceState(window.history.state,'',url.toString())
+    }
+    const activity=()=>{lastActivity.current=Date.now()}
+    for(const name of ['pointerdown','keydown','input'])window.addEventListener(name,activity,true)
+    return()=>{for(const name of ['pointerdown','keydown','input'])window.removeEventListener(name,activity,true)}
+  },[buildVersion])
 
   const check=useCallback(async()=>{
-    if(!isInstalledApp()||checking.current||!navigator.onLine)return
+    if(!isInstalledApp()||checking.current||!navigator.onLine||document.visibilityState!=='visible')return
     checking.current=true
     try{
       const response=await fetch('/api/app-version?ts='+Date.now(),{
-        cache:'no-store',headers:{'Cache-Control':'no-cache'}
+        cache:'no-store',headers:{'Cache-Control':'no-cache, no-store'},
       })
       if(!response.ok)return
       const data=await response.json()
       const next=typeof data?.version==='string'?data.version:''
-      if(!next||next==='local-development')return
-      latestRef.current=next
-      const previous=localStorage.getItem(VERSION_KEY)
-      if(!previous){
-        localStorage.setItem(VERSION_KEY,next)
-      }else if(previous!==next){
-        setAvailable(next)
-        setPending(hasUnsavedChanges())
-      }
+      if(!next||next==='local-development'||!buildVersion||buildVersion==='local-development')return
+      latestRef.current=next===buildVersion?'':next
+      latestCheckedAt.current=Date.now()
+      setAvailable(latestRef.current)
+      setPending(Boolean(latestRef.current)&&hasUnsavedChanges())
     }catch{
-      // Offline o API temporaneamente indisponibile: nessun refresh.
+      // Offline: keep the current build and wait for reconnection.
     }finally{
       checking.current=false
     }
-  },[])
+  },[buildVersion])
+
+  const applyUpdate=useCallback(async()=>{
+    const version=latestRef.current
+    if(!version||applying.current||!isInstalledApp())return
+    if(!allowed(lastActivity.current)){
+      setPending(hasUnsavedChanges())
+      return
+    }
+    // Require a recent successful network check, especially after offline use.
+    if(Date.now()-latestCheckedAt.current>CHECK_INTERVAL){void check();return}
+    const retryKey='mattabel:app:reload:'+version
+    try{
+      const last=Number(sessionStorage.getItem(retryKey)||0)
+      if(Date.now()-last<RELOAD_BACKOFF)return
+    }catch{}
+    applying.current=true
+    setBusy(true)
+    setPending(false)
+    try{
+      await activateWaitingWorker().catch(()=>{})
+      // A staff member can start editing while the worker is preparing.
+      if(version!==latestRef.current||!allowed(lastActivity.current))return
+      try{sessionStorage.setItem(retryKey,String(Date.now()))}catch{}
+      const url=new URL(window.location.href)
+      url.searchParams.set(UPDATE_PARAM,version)
+      // Unique navigation URL forces fresh HTML; the new build clears the flag.
+      window.location.replace(url.toString())
+    }finally{
+      applying.current=false
+      setBusy(false)
+    }
+  },[check])
 
   useEffect(()=>{
     void check()
-    const onResume=()=>{if(document.visibilityState==='visible')void check()}
-    const onOnline=()=>void check()
-    const onFocus=()=>void check()
-    document.addEventListener('visibilitychange',onResume)
-    window.addEventListener('online',onOnline)
-    window.addEventListener('focus',onFocus)
+    const resume=()=>{if(document.visibilityState==='visible')void check()}
+    document.addEventListener('visibilitychange',resume)
+    window.addEventListener('online',resume)
+    window.addEventListener('focus',resume)
+    window.addEventListener('pageshow',resume)
     const interval=window.setInterval(()=>void check(),CHECK_INTERVAL)
     return()=>{
-      document.removeEventListener('visibilitychange',onResume)
-      window.removeEventListener('online',onOnline)
-      window.removeEventListener('focus',onFocus)
+      document.removeEventListener('visibilitychange',resume)
+      window.removeEventListener('online',resume)
+      window.removeEventListener('focus',resume)
+      window.removeEventListener('pageshow',resume)
       window.clearInterval(interval)
     }
   },[check])
+
+  useEffect(()=>{
+    if(!available)return
+    void applyUpdate()
+    const retry=window.setInterval(()=>void applyUpdate(),RETRY_INTERVAL)
+    return()=>window.clearInterval(retry)
+  },[available,applyUpdate])
 
   useEffect(()=>{
     const beforeUnload=(event:BeforeUnloadEvent)=>{if(hasUnsavedChanges()){event.preventDefault();event.returnValue=''}}
@@ -77,76 +176,16 @@ export default function AppUpdateNotice(){
     }
     window.addEventListener('beforeunload',beforeUnload)
     window.addEventListener('mattabel:before-admin-nav',beforeNav,true)
-    return()=>{window.removeEventListener('beforeunload',beforeUnload);window.removeEventListener('mattabel:before-admin-nav',beforeNav,true)}
+    return()=>{
+      window.removeEventListener('beforeunload',beforeUnload)
+      window.removeEventListener('mattabel:before-admin-nav',beforeNav,true)
+    }
   },[])
 
-  async function applyUpdate(){
-    if(busy)return
-    if(!navigator.onLine){setPending(false);return}
-    if(hasUnsavedChanges()){
-      setPending(true)
-      return
-    }
-    if(legacyDraftKeys().length && !window.confirm('Sono presenti vecchie bozze offline. Vuoi scartarle e aggiornare usando i dati Supabase? Nessun dato sul server verrà cancellato.'))return
-    discardLegacyDrafts()
-    setPending(false)
-    setBusy(true)
-    try{
-      // La nuova versione puo' includere un SW in attesa. Attivarlo
-      // SOLO dopo il click, mai durante una partita o una bozza offline.
-      if('serviceWorker' in navigator){
-        const registration=await navigator.serviceWorker.getRegistration('/')
-        await registration?.update().catch(()=>{})
-        const waiting=registration?.waiting
-        if(waiting&&navigator.serviceWorker.controller){
-          activating.current=true
-          const onChange=()=>{
-            navigator.serviceWorker.removeEventListener('controllerchange',onChange)
-            localStorage.setItem(VERSION_KEY,available)
-            window.location.reload()
-          }
-          navigator.serviceWorker.addEventListener('controllerchange',onChange)
-          waiting.postMessage({type:'MATTABEL_ACTIVATE_UPDATE'})
-          // Se il vecchio worker non e' piu' al controllo, resta possibile
-          // ricaricare manualmente dal pulsante senza perdere dati.
-          window.setTimeout(()=>{
-            navigator.serviceWorker.removeEventListener('controllerchange',onChange)
-            if(activating.current){
-              activating.current=false
-              setBusy(false)
-            }
-          },8000)
-          return
-        }
-      }
-      // Se il SW non e' cambiato, la navigazione network-first carica
-      // comunque il nuovo HTML e i bundle Next.js del deploy corrente.
-      localStorage.setItem(VERSION_KEY,available)
-      window.location.reload()
-    }catch{
-      setBusy(false)
-    }
-  }
-
-  if(!isInstalledApp()||!available||dismissed===available)return null
-  return <aside className="fixed bottom-4 left-3 right-3 z-[99999] mx-auto max-w-md rounded-xl border border-sky-600 bg-slate-950 p-4 text-slate-100 shadow-[0_18px_50px_rgba(0,0,0,.65)]" role="status" aria-live="polite">
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <div className="font-bold text-base">🏐 Aggiornamento Mattabel disponibile</div>
-        <p className="mt-1 text-sm text-slate-300">
-          {pending?'Ci sono modifiche della sessione attuale non ancora salvate su Supabase. Attendi il salvataggio prima di aggiornare.':'Una nuova versione di Mattabel Tornei è pronta.'}
-        </p>
-      </div>
-      <button type="button" onClick={()=>setDismissed(available)} aria-label="Ricordamelo più tardi" className="shrink-0 rounded px-2 py-1 text-slate-300 hover:bg-slate-800">✕</button>
-    </div>
-    <div className="mt-3 flex flex-wrap gap-2">
-      <button type="button" disabled={busy||!navigator.onLine} onClick={()=>void applyUpdate()}
-        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-        {busy?'Aggiornamento…':pending?'Verifica salvataggio':'Aggiorna ora'}
-      </button>
-      <button type="button" onClick={()=>setDismissed(available)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-200">
-        Più tardi
-      </button>
-    </div>
+  // Legacy local drafts are intentionally ignored, not replayed or erased.
+  // Live unsaved changes remain protected until their existing sync completes.
+  if(!available||(!pending&&!busy))return null
+  return <aside className="fixed bottom-4 left-3 right-3 z-[99999] mx-auto max-w-md rounded-xl border border-sky-600 bg-slate-950 px-4 py-2 text-sm text-slate-100 shadow-lg" role="status" aria-live="polite">
+    {pending?'Aggiornamento automatico in attesa del salvataggio dei dati.':'Aggiornamento automatico Mattabel…'}
   </aside>
 }

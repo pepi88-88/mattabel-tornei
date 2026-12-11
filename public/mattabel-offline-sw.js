@@ -1,5 +1,5 @@
 /* Mattabel offline navigation shell. Private API responses are never
-   cached. New Service Workers activate only after explicit user approval. */
+   cached. New Service Workers activate after the app checks that it is safe. */
 const VERSION='mattabel-offline-pages-3'
 const PAGES=['/admin/risultati','/admin/pagamenti','/admin/gironi','/admin/crea-tabellone','/admin/offline']
 self.addEventListener('install',()=>{
@@ -36,7 +36,7 @@ self.addEventListener('fetch',event=>{
    event.respondWith((async()=>{
      const cache=await caches.open(VERSION)
      try{
-       const res=await fetch(req)
+       const res=await fetch(req,{cache:'no-store'})
        // Non archiviare pagine di login ottenute dopo una scadenza della sessione.
        if(res.ok && !res.redirected && new URL(res.url).pathname===url.pathname)
          await cache.put(url.pathname,res.clone())

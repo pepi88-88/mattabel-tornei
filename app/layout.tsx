@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="app-admin bg-neutral-950 text-neutral-100">
         <OfflineBootstrap />
         <IosPersistentZoom />
-        <AppUpdateNotice />
+        <AppUpdateNotice buildVersion={process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_URL || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || 'local-development'} />
         <AppHeader />
         <main id="mattabel-main-content" className="container-admin mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
           {children}
