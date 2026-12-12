@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     const db = getSupabaseAdmin(true)
     // One POST RPC reads the live database, avoiding independent cached GET/HEAD
     // queries and ensuring counts and publication flags share the same snapshot.
-    const result = await db.rpc('mattabel_athlete_tournaments_live_v2', { p_tour_id: tourId, p_request_id: crypto.randomUUID() })
+    const result = await db.rpc('mattabel_athlete_tournaments_live_v3', { p_tour_id: tourId, p_request_id: crypto.randomUUID() })
     if (result.error) throw result.error
     type LiveTournament = {
       id: string; name: string; event_date: string | null; status: string;

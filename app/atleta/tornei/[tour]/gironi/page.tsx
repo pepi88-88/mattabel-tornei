@@ -222,13 +222,24 @@ export default function AthleteGironiPage(){
   React.useEffect(()=> {
     let alive = true
     if (!tId) { setPub({is_public:false, state:null}); return }
-    setLoading(true); setError('')
-    fetch(`/api/groups/public/state?tournament_id=${encodeURIComponent(tId)}`, { cache: 'no-store' })
-      .then(r => r.json())
-      .then((js:PublicState) => { if (alive) setPub({ is_public: !!js?.is_public, state: js?.state ?? null }) })
-      .catch(()=> { if (alive) setError('Errore caricamento dati') })
-      .finally(()=> { if (alive) setLoading(false) })
-    return ()=> { alive=false }
+    setLoading(true); setError(''); setPub({is_public:false,state:null})
+    let pending = false
+    const refresh = async () => {
+      if (!alive || pending || document.visibilityState === 'hidden') return
+      pending = true
+      try {
+        const r = await fetch(`/api/groups/public/state?tournament_id=${encodeURIComponent(tId)}&refresh=${Date.now()}`, {cache:'no-store'})
+        if (!r.ok) throw new Error('Errore caricamento dati')
+        const js:PublicState = await r.json()
+        if (alive) {setPub({is_public:!!js?.is_public,state:js?.state ?? null});setError('')}
+      } catch {
+        if (alive) setError('Errore caricamento dati')
+      } finally {pending=false;if(alive)setLoading(false)}
+    }
+    void refresh()
+    const timer = window.setInterval(refresh,10000)
+    document.addEventListener('visibilitychange',refresh)
+    return ()=> { alive=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh) }
   }, [tId])
 
   if (!tId) return <div className="mt-athlete-groups p-6 max-w-[1400px] mx-auto">Tappa non valida.</div>

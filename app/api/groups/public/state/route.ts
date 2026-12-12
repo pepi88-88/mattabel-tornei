@@ -5,25 +5,23 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
 export const dynamic = 'force-dynamic'
 // opzionale: hard no-cache
 export const revalidate = 0
+export const fetchCache = 'force-no-store'
+const headers = {'Cache-Control':'private, no-store, no-cache, max-age=0, must-revalidate','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store'}
 
 export async function GET(req: NextRequest) {
-  const sb = getSupabaseAdmin()
+  const sb = getSupabaseAdmin(true)
   const tid = new URL(req.url).searchParams.get('tournament_id')?.trim()
   if (!tid) {
-    return NextResponse.json({ is_public: false, state: null, error: 'Missing tournament_id' }, { status: 400 })
+    return NextResponse.json({ is_public: false, state: null, error: 'Missing tournament_id' }, { status: 400, headers })
   }
 
-  const { data, error } = await sb
-    .from('group_states')              // 👈 conferma che il nome tabella è proprio questo
-    .select('state, is_public')
-    .eq('tournament_id', tid)
-    .maybeSingle()
+  const {data,error} = await sb.rpc('mattabel_athlete_group_snapshot',{p_tournament_id:tid,p_request_id:crypto.randomUUID()})
 
   if (error) {
-    return NextResponse.json({ is_public: false, state: null, error: error.message }, { status: 500 })
+    return NextResponse.json({ is_public: false, state: null, error: error.message }, { status: 500, headers })
   }
   if (!data) {
-    return NextResponse.json({ is_public: false, state: null }, { status: 404 })
+    return NextResponse.json({ is_public: false, state: null }, { status: 404, headers })
   }
 
   // Se non è pubblico, NON 403: restituisci il contratto che la UI atleta si aspetta
@@ -31,7 +29,7 @@ export async function GET(req: NextRequest) {
   // disattiva la pubblicazione, la vecchia proprietà JSON non deve riaprirla.
   const flagPublic = data.is_public === true
   if (!flagPublic) {
-    return NextResponse.json({ is_public: false, state: null })
+    return NextResponse.json({ is_public: false, state: null }, {headers})
   }
 
   // Per sicurezza restituisci solo i campi necessari alla UI atleta
@@ -48,5 +46,5 @@ export async function GET(req: NextRequest) {
     labels: st.labels ?? {},
   }
 
-  return NextResponse.json({ is_public: true, state: safeState })
+  return NextResponse.json({ is_public: true, state: safeState }, {headers})
 }

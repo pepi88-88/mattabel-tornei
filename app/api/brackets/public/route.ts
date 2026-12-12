@@ -1,30 +1,23 @@
-// app/api/brackets/public/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
+import { bracketQualifications } from '../../../../lib/athleteBracketQualifications'
 
-// evita il prerender degli endpoint (build-time)
 export const dynamic = 'force-dynamic'
+export const revalidate = 0
+export const fetchCache = 'force-no-store'
+const headers = {'Cache-Control':'private, no-store, no-cache, max-age=0, must-revalidate','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store'}
 
 export async function GET(req: NextRequest) {
-  const sb = getSupabaseAdmin()
-
-  const sp = new URL(req.url).searchParams
-  const tournament_id = sp.get('tournament_id') || ''
-  if (!tournament_id) {
-    return NextResponse.json({ error: 'Missing tournament_id' }, { status: 400 })
+  const id = new URL(req.url).searchParams.get('tournament_id')?.trim()
+  if (!id) return NextResponse.json({error:'Missing tournament_id'},{status:400,headers})
+  const {data,error} = await getSupabaseAdmin(true).rpc('mattabel_athlete_bracket_snapshot',{p_tournament_id:id,p_request_id:crypto.randomUUID()})
+  if(error) return NextResponse.json({error:error.message},{status:500,headers})
+  if(data?.is_public !== true) return NextResponse.json({is_public:false},{headers})
+  const st = data.state || {}
+  const state = Array.isArray(st) ? st : {
+    items:st.items ?? [], winnersById:st.winnersById ?? {},
+    courtsByBracket:st.courtsByBracket ?? {}, bracketScoresById:st.bracketScoresById ?? {},
+    itaScoresById:st.itaScoresById ?? {}
   }
-
-  const { data, error } = await sb
-    .from('bracket_states')
-    .select('state, is_public')
-    .eq('tournament_id', tournament_id)
-    .maybeSingle()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
-  if (!data?.is_public) {
-    // non pubblico → dillo chiaramente lato atleta
-    return NextResponse.json({ is_public: false }, {headers:{'Cache-Control':'no-store'}})
-  }
-  return NextResponse.json({ is_public: true, state: data.state || {} }, {headers:{'Cache-Control':'no-store'}})
+  return NextResponse.json({is_public:true,state,qualifications:bracketQualifications(st,data.group_state ?? null)},{headers})
 }
