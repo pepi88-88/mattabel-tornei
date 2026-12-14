@@ -1,6 +1,7 @@
 'use client'
 
 
+import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import {flushSnapshot,stageSnapshot,readSnapshot,readTournamentState,SaveConflict,saveMessage} from '../../../lib/autosave'
 import {volatileDrafts,hasUnsavedChanges} from '../../../lib/volatileDrafts'
 /* ============================================================================
@@ -1250,9 +1251,9 @@ return (
         onChange={e=>{if(hasUnsavedChanges()){alert('Attendi il salvataggio su Supabase prima di cambiare torneo.');return};localStorage.setItem('selectedTournamentId',e.target.value);setTId(e.target.value)}}
       >
         {tappe.map(t => (
-          <option key={t.id} value={t.id}>
+          <PrivateTournamentOption key={t.id} tournament={t}>
             {t.name}{t.date ? ` — ${new Date(t.date).toLocaleDateString()}` : ''}
-          </option>
+          </PrivateTournamentOption>
         ))}
       </select>
     </div>

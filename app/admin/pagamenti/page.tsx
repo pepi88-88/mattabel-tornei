@@ -1,5 +1,6 @@
 'use client'
 
+import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import {volatileDrafts,hasUnsavedChanges} from '../../../lib/volatileDrafts'
 import useSWR from 'swr'
 import PrepareOffline from '../../../components/PrepareOffline'
@@ -368,10 +369,10 @@ else body.paid_d = value
             onChange={e => onPickTappa(e.target.value)}
           >
             {tappeVisibili.map((t: any) => (
-              <option key={t.id} value={t.id}>
+              <PrivateTournamentOption key={t.id} tournament={t}>
                 {t.event_date ? `${t.event_date} — ` : ''}
                 {t.name}
-              </option>
+              </PrivateTournamentOption>
             ))}
           </select>
         </div>

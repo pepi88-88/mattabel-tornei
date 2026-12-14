@@ -1,11 +1,12 @@
 'use client'
 
+import PrivateTournamentOption from './PrivateTournamentOption'
 import { useEffect, useMemo, useState } from 'react'
 import BracketRankings from './BracketRankings'
 import type { Bracket } from './BracketCanvas'
 
 type Tour = {id:string;name:string}
-type Stage = {id:string;name:string;tour_id:string;event_date?:string;status?:string}
+type Stage = {id:string;name:string;tour_id:string;event_date?:string;status?:string;is_private?:boolean}
 type BState = {items?:Bracket[]; winnersById?:Record<string,Record<string,'A'|'B'>>}
 const headers = {'x-role':'admin'}
 const fetchJson=async (url:string)=>{
@@ -127,9 +128,9 @@ export default function BracketRankingsLauncher(){
     </label>
     <label>Tappa aperta
       <select className="input" value={stageId} onChange={e=>setStageId(e.target.value)}>
-        {stages.filter(t=>t.tour_id===tourId).map(t=><option key={t.id} value={t.id}>
+        {stages.filter(t=>t.tour_id===tourId).map(t=><PrivateTournamentOption key={t.id} tournament={t}>
           {t.name}
-        </option>)}
+        </PrivateTournamentOption>)}
       </select>
     </label>
   </div>

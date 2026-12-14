@@ -1,4 +1,5 @@
 'use client'
+import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -130,11 +131,11 @@ export default function Page() {
           <div className="text-sm text-neutral-400 mb-1">Tappa</div>
           <select className="input" value={tId} onChange={e => onPickTappa(e.target.value)}>
             {taps?.items?.map((t: any) => (
-              <option key={t.id} value={t.id}>
+              <PrivateTournamentOption key={t.id} tournament={t}>
                 {t.event_date ? `${t.event_date} — ` : ''}
                 {t.name}
                 {t.archived ? ' (archiviata)' : ''}
-              </option>
+              </PrivateTournamentOption>
             ))}
           </select>
         </div>

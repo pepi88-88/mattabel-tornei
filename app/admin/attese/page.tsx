@@ -1,9 +1,10 @@
 'use client'
 
+import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import * as React from 'react'
 
 type Tour = { id:string; name:string; is_active?:boolean }
-type Tournament = { id:string; tour_id:string; name:string; event_date?:string; status?:string; archived?:boolean }
+type Tournament = { id:string; tour_id:string; name:string; event_date?:string; status?:string; archived?:boolean; is_private?:boolean }
 type Match = {
   key:string; tournament_id:string; phase:string; teamA:string; teamB:string;
   status:'waiting'|'queued'|'live'|'paused'|'done'; sourceType:'girone'|'bracket';
@@ -223,7 +224,7 @@ export default function AttesePage(){
       <label className="flex flex-col gap-1 text-xs text-neutral-300 min-w-0 w-full sm:w-[320px]">Torneo aperto
         <select value={selected} onChange={e=>setSelected(e.target.value)} className="input text-sm min-h-11 w-full" disabled={!tournaments.length}>
           {!tournaments.length&&<option value="">Nessun torneo aperto</option>}
-          {tournaments.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+          {tournaments.map(t=><PrivateTournamentOption key={t.id} tournament={t}>{t.name}</PrivateTournamentOption>)}
         </select>
       </label>
       <button className="btn h-11" disabled={!selected||loading} onClick={()=>void load()}>

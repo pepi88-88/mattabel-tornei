@@ -1,5 +1,6 @@
 'use client'
 
+import PrivateTournamentOption from '../../../../../components/PrivateTournamentOption'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 
@@ -27,6 +28,7 @@ type TournamentOption = {
   event_date?: string
   status?: string
   archived?: boolean | null
+  is_private?: boolean
 }
 function rowUiKey(row: RegiaRow) {
   return `${row.tournament_id}::${row.key}`
@@ -614,9 +616,9 @@ function rowBg(status: RegiaStatus, tournamentId?: string) {
     >
       <option value="">Seleziona torneo</option>
       {availableTournaments.map((t) => (
-        <option key={t.id} value={t.id}>
+        <PrivateTournamentOption key={t.id} tournament={t}>
           {t.name}{t.date ? ` — ${new Date(t.date).toLocaleDateString()}` : ''}
-        </option>
+        </PrivateTournamentOption>
       ))}
     </select>
   </div>
@@ -632,9 +634,9 @@ function rowBg(status: RegiaStatus, tournamentId?: string) {
       {availableTournaments
         .filter((t) => t.id !== draftTournamentA)
         .map((t) => (
-          <option key={t.id} value={t.id}>
+          <PrivateTournamentOption key={t.id} tournament={t}>
             {t.name}{t.date ? ` — ${new Date(t.date).toLocaleDateString()}` : ''}
-          </option>
+          </PrivateTournamentOption>
         ))}
     </select>
   </div>

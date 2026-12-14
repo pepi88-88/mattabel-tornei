@@ -1,4 +1,5 @@
 'use client'
+import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 const fetcher = (url:string) => fetch(url).then(r => { if (!r.ok) throw new Error('Errore caricamento'); return r.json() })
@@ -109,7 +110,7 @@ export default function StampaPage(){
   <h1 className="mt-simple-page-title print:hidden">Stampa</h1>
   <div className="card p-4 flex flex-wrap items-end gap-3 print:hidden">
    <label className="text-sm">Tour<select className="input block mt-1" value={tourId} onChange={e=>{localStorage.setItem('selectedTourId',e.target.value);localStorage.removeItem('selectedTournamentId');setTourId(e.target.value);setTId('')}}>{tours.map((t:any)=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-   <label className="text-sm">Tappa<select className="input block mt-1" value={tId} onChange={e=>{localStorage.setItem('selectedTournamentId',e.target.value);setTId(e.target.value)}}>{tappe.map((t:any)=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+   <label className="text-sm">Tappa<select className="input block mt-1" value={tId} onChange={e=>{localStorage.setItem('selectedTournamentId',e.target.value);setTId(e.target.value)}}>{tappe.map((t:any)=><PrivateTournamentOption key={t.id} tournament={t}>{t.name}</PrivateTournamentOption>)}</select></label>
    <div className="flex flex-wrap gap-2 items-center">
     {([['all','Completa'],['groups','Solo gironi'],['schedule','Solo calendari']] as const).map(([v,t])=><button type="button" key={v} onClick={()=>setMode(v)} className={'px-3 py-2 rounded border text-sm '+(mode===v?'bg-blue-700 border-amber-500 text-white':'bg-neutral-900 border-neutral-700 text-neutral-200')}>{t}</button>)}
    </div>

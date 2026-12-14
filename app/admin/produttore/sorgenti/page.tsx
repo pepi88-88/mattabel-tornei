@@ -11,6 +11,7 @@
  * ------------------------------------------------------------------
  */
 
+import PrivateTournamentOption from '../../../../components/PrivateTournamentOption'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 /* ==============================
@@ -679,9 +680,9 @@ function labelBySlot(L: string, slot: number): string {
           >
             {tappe.length === 0 && <option value="">— nessuna tappa disponibile —</option>}
             {tappe.map(t => (
-              <option key={t.id} value={t.id}>
+              <PrivateTournamentOption key={t.id} tournament={t}>
                 {t.name}{t.date ? ` — ${new Date(t.date).toLocaleDateString()}` : ''}
-              </option>
+              </PrivateTournamentOption>
             ))}
           </select>
 

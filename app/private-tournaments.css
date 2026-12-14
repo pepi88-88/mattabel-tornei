@@ -9,3 +9,9 @@
 .mt-stage-private{border-left:3px solid #ee5968!important;background:color-mix(in srgb,#9a3340 14%,transparent)!important;padding-left:9px!important;border-radius:5px}
 @media(min-width:1001px){html[data-mattabel-theme="dark"] .mt-stage-create,html[data-mattabel-theme="blu"] .mt-stage-create{grid-template-columns:minmax(155px,1.15fr) minmax(140px,.8fr) minmax(70px,.4fr) minmax(105px,.65fr) minmax(240px,1.2fr)}}
 @media(max-width:1000px){.mt-stage-create-buttons{grid-column:1/-1}}
+
+/* Private tournaments are recognizable in the open picker and when selected.
+   Native iOS/Android pickers may ignore option colors, so the label has a red dot. */
+option.mt-private-tournament-option{background:#7f2633!important;color:#fff4f5!important;font-weight:700}
+select:has(option.mt-private-tournament-option:checked){background:#7f2633!important;border-color:#ee5968!important;color:#fff4f5!important}
+select:has(option.mt-private-tournament-option:checked) option:not(.mt-private-tournament-option){background:var(--mt-field,#171717);color:var(--mt-ink,#f5f5f5)}

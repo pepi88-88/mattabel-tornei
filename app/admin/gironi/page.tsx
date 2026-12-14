@@ -1,6 +1,7 @@
 'use client'
 
 
+import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import {flushSnapshot,stageSnapshot,readSnapshot,readTournamentState,SaveConflict,saveMessage} from '../../../lib/autosave'
 import {volatileDrafts,hasUnsavedChanges} from '../../../lib/volatileDrafts'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -12,7 +13,7 @@ import {offlineJSON} from '../../../lib/offlineClient'
 const fetcher = (u: string) => offlineJSON(u).catch(() => null)
 
 type Tour = { id: string; name: string }
-type Tournament = { id: string; name: string; date?: string }
+type Tournament = { id: string; name: string; date?: string; is_private?: boolean }
 type RegRow = { id: string; label: string; label_short?: string }
 
 const LETTERS = 'ABCDEFGHIJKLMNOP'.split('') // fino a 16 gironi
@@ -910,9 +911,9 @@ function commitTimeUncontrolled(
               <div className="text-xs text-neutral-400 mb-1">Tappa</div>
              <select className="input w-full" value={tId} onChange={e => {if(hasUnsavedChanges()){alert('Attendi il salvataggio su Supabase prima di cambiare torneo.');return};localStorage.setItem('selectedTournamentId',e.target.value);setTId(e.target.value)}}>
   {tappeVisibili.map((t:any) => (
-    <option key={t.id} value={t.id}>
+    <PrivateTournamentOption key={t.id} tournament={t}>
       {t.name}{t.date ? ` — ${new Date(t.date).toLocaleDateString()}` : ''}
-    </option>
+    </PrivateTournamentOption>
   ))}
 </select>
 

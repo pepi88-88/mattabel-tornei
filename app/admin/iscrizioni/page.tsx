@@ -7,6 +7,7 @@
  *   B: PlayerPicker (solo se Tipo=Giocatore) + select Tipo a destra
  * - Lista iscritti con DnD + Elimina
  */
+import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import useSWR, { useSWRConfig } from 'swr'
 import { useEffect, useMemo, useState } from 'react'
 import RegistrationList from '@/components/RegistrationList'
@@ -321,9 +322,9 @@ return
   >
     {!tappeVisibili.length && <option value="">— Nessuna tappa aperta —</option>}
     {tappeVisibili.map((t: any) => (
-      <option key={t.id} value={t.id}>
+      <PrivateTournamentOption key={t.id} tournament={t}>
         {t.event_date ? `${t.event_date} — ` : ''}{t.name}
-      </option>
+      </PrivateTournamentOption>
     ))}
   </select>
 </div>
