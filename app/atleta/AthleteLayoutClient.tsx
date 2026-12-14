@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import BrandLogo from '../../components/BrandLogo'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
 import styles from './athlete-layout.module.css'
@@ -50,8 +50,11 @@ function ExitBtn(){
   )
 }
 
-export default function AthleteLayout({ children }: { children: React.ReactNode }) {
+function AthleteLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const params=useSearchParams()
+  const access=params.get('access')||''
+  const privatePage=pathname?.startsWith('/atleta/privato/')||!!access
   const insideTournament = pathname?.startsWith('/atleta/tornei/') && pathname !== '/atleta/tornei/'
   return (
     <div className={`mt-athlete-shell min-h-screen flex flex-col ${styles.shell}`}>
@@ -63,8 +66,9 @@ export default function AthleteLayout({ children }: { children: React.ReactNode 
         <div className={`athlete-topline container-admin mx-auto px-4 sm:px-6 lg:px-8 ${styles.topline}`}>
           <div className="mt-athlete-brand"><BrandLogo width={62} height={62} className="mt-header-brand-img" alt="Logo Mattabel" /></div>
           <nav aria-label="Navigazione atleta" className="athlete-navigation flex flex-wrap gap-2">
+            {privatePage ? (access?<NavBtn href={'/atleta/privato/'+encodeURIComponent(access)} label="Tappa privata" icon="back" />:<span className="mt-private-badge">🔒 Tappa privata</span>) : <>
             <NavBtn href="/atleta/tornei" label={insideTournament ? "Indietro" : "Tornei attivi"} icon={insideTournament ? "back" : "tour"} />
-            <NavBtn href="/atleta/classifica" label="Classifica generale" icon="ranking" />
+            <NavBtn href="/atleta/classifica" label="Classifica generale" icon="ranking" /></>}
             <ExitBtn />
           </nav>
           <div className={styles.desktopTheme}><ThemeSwitcher area="atleta" /></div>
@@ -86,3 +90,5 @@ export default function AthleteLayout({ children }: { children: React.ReactNode 
     </div>
   )
 }
+
+export default function AthleteLayout({children}:{children:React.ReactNode}){return <React.Suspense fallback={null}><AthleteLayoutInner>{children}</AthleteLayoutInner></React.Suspense>}

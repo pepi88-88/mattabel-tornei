@@ -202,6 +202,7 @@ function displayTeamLabel(L: string, raw: string, data: Persist): string {
 /* === PAGE === */
 export default function AthleteGironiPage(){
   const params = useSearchParams()
+  const access=params.get('access')||''
   const tId   = params.get('tid') || (typeof window!=='undefined' ? localStorage.getItem('selectedTournamentId') : '') || ''
 
   // Titolo (cosmetico, da query/localStorage)
@@ -228,8 +229,8 @@ export default function AthleteGironiPage(){
       if (!alive || pending || document.visibilityState === 'hidden') return
       pending = true
       try {
-        const r = await fetch(`/api/groups/public/state?tournament_id=${encodeURIComponent(tId)}&refresh=${Date.now()}`, {cache:'no-store'})
-        if (!r.ok) throw new Error('Errore caricamento dati')
+        const r = await fetch(`/api/groups/public/state?tournament_id=${encodeURIComponent(tId)}&refresh=${Date.now()}&access=${encodeURIComponent(access)}`, {cache:'no-store',referrerPolicy:'no-referrer'})
+        if (!r.ok) {if(access && r.status===404&&alive)setPub({is_public:false,state:null});throw new Error('Errore caricamento dati')}
         const js:PublicState = await r.json()
         if (alive) {setPub({is_public:!!js?.is_public,state:js?.state ?? null});setError('')}
       } catch {
@@ -240,7 +241,7 @@ export default function AthleteGironiPage(){
     const timer = window.setInterval(refresh,10000)
     document.addEventListener('visibilitychange',refresh)
     return ()=> { alive=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh) }
-  }, [tId])
+  }, [tId,access])
 
   if (!tId) return <div className="mt-athlete-groups p-6 max-w-[1400px] mx-auto">Tappa non valida.</div>
 

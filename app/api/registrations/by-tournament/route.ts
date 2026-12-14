@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseServer'
 
+import { publicTournamentExists, notFound } from '../../../../lib/privateTournament'
+import { authenticatedStaff } from '../../../../lib/staffSession'
 export const runtime = 'nodejs'
 
 export async function GET(req: NextRequest) {
@@ -9,6 +11,8 @@ export async function GET(req: NextRequest) {
     const sp = new URL(req.url).searchParams
     const tournament_id = sp.get('tournament_id')
     if (!tournament_id) return new NextResponse('Missing tournament_id', { status: 400 })
+
+    if (!(await authenticatedStaff(req)) && !(await publicTournamentExists(tournament_id))) return notFound()
 
     // 1) Registrations + campi extra
     const { data: regs, error: regsErr } = await s

@@ -1,6 +1,7 @@
 // middleware.ts (o .js)
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
+import { authenticatedStaff } from './lib/staffSession'
 
 // 401 con WWW-Authenticate (fa apparire il prompt basic auth)
 function unauthorized(realm = 'Restricted Area') {
@@ -28,7 +29,7 @@ function checkBasicAuth(req: NextRequest, user?: string, pass?: string) {
   }
 }
 
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   const pathname = req.nextUrl.pathname
 
   // regole rotte
@@ -36,46 +37,28 @@ export function middleware(req: NextRequest) {
   const isCoachPage = pathname.startsWith('/coach')
   const isApi = pathname.startsWith('/api')
 
- // ✅ API pubbliche (SOLO lettura) usate dalle pagine atleta
-const PUBLIC_API_PREFIXES = [
-  '/api/tournaments',
-  '/api/leaderboard',
-  '/api/groups',
-  '/api/brackets',
-  '/api/atleta',
-  '/api/tours',
-  '/api/players',
-  '/api/ranking',
-]
-
-// ⬇️ AGGIUNGI QUESTO BLOCCO
-const PUBLIC_API_KEYWORDS = ['iscritti', 'entries', 'registrations']
-
-// Logo globale: lettura pubblica anche prima dell'accesso Staff.
-// Upload e modifica rimangono protetti dal middleware e dai controlli Admin delle API.
-const isPublicBrandingRead =
-  (req.method === 'GET' || req.method === 'HEAD') &&
-  (pathname === '/api/branding' || pathname.startsWith('/api/branding/image/'))
-
-const isReadOnlyMethod = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS'
-
-const isWhitelistedGet =
-  isReadOnlyMethod && PUBLIC_API_PREFIXES.some(p => pathname.startsWith(p))
-
-const isKeywordPublic =
-  isReadOnlyMethod && PUBLIC_API_KEYWORDS.some(k => pathname.includes(k))
-
-  // 🔓 Consideriamo pubbliche anche: /api/auth, /api/public/*, oppure path che contengono /public/
-const isApiPublic =
-  pathname.startsWith('/api/auth') ||
-  pathname.startsWith('/api/public') ||
-  pathname.includes('/public/') ||
-  isWhitelistedGet ||
-  isPublicBrandingRead ||
-  (isReadOnlyMethod && pathname === '/api/app-version') ||
-  isKeywordPublic
-
-
+  // Explicit read-only public routes. Staff state and payment endpoints are never
+  // public merely because they share a URL prefix with an athlete endpoint.
+  const readOnly = ['GET','HEAD','OPTIONS'].includes(req.method)
+  const publicReads = new Set([
+    '/api/tournaments','/api/tournaments/athlete','/api/tours',
+    '/api/groups/public/state','/api/brackets/public',
+    '/api/registrations/by-tournament','/api/app-version',
+    '/api/ranking/legend-curve','/api/ranking/editions','/api/ranking/players',
+    '/api/ranking/stages','/api/ranking/stages/results','/api/ranking/profile',
+    '/api/ranking/totals','/api/leaderboard/settings','/api/leaderboard/snapshots','/api/leaderboard/snapshots/tours',
+    '/api/branding',
+  ])
+  const publicRead = readOnly && (publicReads.has(pathname) || pathname.startsWith('/api/branding/image/') ||
+    /^\/api\/leaderboard\/[^/]+\/[^/]+$/.test(pathname))
+  const isApiPublic = pathname.startsWith('/api/auth/') || pathname.startsWith('/api/public/') || publicRead
+  if (pathname.startsWith('/atleta/privato/') || req.nextUrl.searchParams.has('access')) {
+    const response=NextResponse.next()
+    response.headers.set('Referrer-Policy','no-referrer')
+    response.headers.set('Cache-Control','private, no-store')
+    response.headers.set('X-Robots-Tag','noindex, nofollow')
+    if(!isApi || isApiPublic)return response
+  }
   // Se non è /admin, /coach o /api protette → passa
   if (!isAdminPage && !isCoachPage && !(isApi && !isApiPublic)) {
     return NextResponse.next()
@@ -83,9 +66,7 @@ const isApiPublic =
 
   // 1) ADMIN o API protette: richiedi cookie o basic admin
   if (isAdminPage || (isApi && !isApiPublic)) {
-    const cookieOk = req.cookies.get('admin_session')?.value === '1'
-    const basicOk = checkBasicAuth(req, process.env.ADMIN_USER, process.env.ADMIN_PASS)
-    if (cookieOk || basicOk) return NextResponse.next()
+    if (await authenticatedStaff(req)) return NextResponse.next()
 
     if (isApi && !isApiPublic) {
           console.warn('[MW BLOCKED]', req.method, pathname)
@@ -109,5 +90,5 @@ const isApiPublic =
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/coach/:path*', '/api/:path*'],
+  matcher: ['/admin/:path*', '/coach/:path*', '/api/:path*','/atleta/:path*'],
 }

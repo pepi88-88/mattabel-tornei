@@ -127,7 +127,7 @@ export async function GET(){
   try{
     const sb=getSupabaseAdmin()
     const {data:tournaments,error}=await sb.from('tournaments')
-      .select('*').order('event_date',{ascending:true})
+      .select('*').eq('is_private',false).order('event_date',{ascending:true})
     if(error)throw error
     const open=(tournaments||[]).filter(visible).slice(0,80)
     if(!open.length)return NextResponse.json({items:[],updatedAt:new Date().toISOString()},{headers:{'Cache-Control':'no-store'}})

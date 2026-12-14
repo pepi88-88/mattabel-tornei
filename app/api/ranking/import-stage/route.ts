@@ -29,7 +29,7 @@ async function context(c:Query,stageId:string){
   let selected=tours.filter(t=>t.id===stage.tour_id||normalizeName(t.name)===normalizeName(stage.edition_name))
   if(!selected.length&&years)selected=tours.filter(t=>Number(t.season_start)===years[0]&&Number(t.season_end)===years[1])
   ensure(selected.length===1,'Non è stato possibile associare il tour della classifica ai tornei.')
-  const tournamentRows=await read(c.from('tournaments').select('id,name,event_date,start_date,status').eq('tour_id',selected[0].id).eq('status','open'))
+  const tournamentRows=await read(c.from('tournaments').select('id,name,event_date,start_date,status').eq('tour_id',selected[0].id).eq('status','open').eq('is_private',false))
   const groupRows=tournamentRows.length?await read(c.from('group_states').select('tournament_id,assign:state->assign').in('tournament_id',tournamentRows.map(t=>t.id))):[]
   const hasGroups=new Set(groupRows.filter(g=>g.assign&&Object.values(g.assign).some(uuid)).map(g=>g.tournament_id))
   const tournaments=tournamentRows.map(t=>({id:t.id,name:t.name,date:t.event_date||t.start_date,status:t.status,has_groups:hasGroups.has(t.id)}))

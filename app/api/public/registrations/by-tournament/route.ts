@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
 
+import { publicTournamentExists, notFound } from '../../../../../lib/privateTournament'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
@@ -13,6 +14,8 @@ export async function GET(req: NextRequest) {
     if (!tournamentId) {
       return NextResponse.json({ error: 'Missing tournament_id' }, { status: 400 })
     }
+
+    if (!(await publicTournamentExists(tournamentId))) return notFound()
 
     const { data: regs, error } = await s
       .from('registrations')

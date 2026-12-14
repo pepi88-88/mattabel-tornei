@@ -250,6 +250,7 @@ export default function AthleteTabellonePage() {
   const params = useParams() as { tour?: string }
   const tourId = params?.tour || ''
   const q = useSearchParams()
+  const access=q.get('access')||''
 
   // 🛡️ SSR-safe: niente localStorage nel render
   const [tId, setTId] = useState<string>('')
@@ -261,7 +262,7 @@ export default function AthleteTabellonePage() {
 
     if (qTid) {
       setTId(qTid)
-      if (typeof window !== 'undefined') localStorage.setItem('selectedTournamentId', qTid)
+      if (!access && typeof window !== 'undefined') localStorage.setItem('selectedTournamentId', qTid)
     } else if (typeof window !== 'undefined') {
       setTId(localStorage.getItem('selectedTournamentId') || '')
     }
@@ -269,7 +270,7 @@ export default function AthleteTabellonePage() {
     if (qName) {
       const decoded = decodeURIComponent(qName)
       setTname(decoded)
-      if (typeof window !== 'undefined' && (qTid || tId)) {
+      if (!access && typeof window !== 'undefined' && (qTid || tId)) {
         localStorage.setItem(`tournamentTitle:${qTid || tId}`, decoded)
       }
     } else if (typeof window !== 'undefined') {
@@ -300,8 +301,8 @@ export default function AthleteTabellonePage() {
       if (cancelled || pending || document.visibilityState === 'hidden') return
       pending = true
       try {
-        const r = await fetch(`/api/brackets/public?tournament_id=${encodeURIComponent(tId)}&refresh=${Date.now()}`, {cache:'no-store'})
-        if (!r.ok) return
+        const r = await fetch(`/api/brackets/public?tournament_id=${encodeURIComponent(tId)}&refresh=${Date.now()}&access=${encodeURIComponent(access)}`, {cache:'no-store',referrerPolicy:'no-referrer'})
+        if (!r.ok) {if(access&&r.status===404&&!cancelled){setBrackets([]);setQualifications({});setWinnersById({});setIsPublic(false)};return}
         const js = await r.json()
         const raw = js?.is_public === true ? js?.state : null
         const items = Array.isArray(raw) ? raw : (raw?.items || [])
@@ -329,7 +330,7 @@ export default function AthleteTabellonePage() {
       document.removeEventListener('visibilitychange',refresh)
       window.removeEventListener('focus',refresh)
     }
-  }, [tId])
+  }, [tId,access])
 
   // resolver per Vincente/Perdente e nomi
   const external = useMemo(() => makeExternalResolver(brackets, winnersById), [brackets, winnersById])
@@ -363,8 +364,8 @@ export default function AthleteTabellonePage() {
       <div className="mt-athlete-brackets-content mx-auto w-full max-w-[1400px] py-6 space-y-6">
         {/* header */}
         <div className="mt-athlete-brackets-header flex items-center gap-2">
-          <Link className="btn btn-ghost btn-sm" href="/atleta/tornei">← Tornei attivi</Link>
-          <Link className="btn btn-ghost btn-sm" href="/atleta/classifica">Classifica generale</Link>
+          <Link prefetch={false} className="btn btn-ghost btn-sm" href={access?'/atleta/privato/'+encodeURIComponent(access):'/atleta/tornei'}>{access?'← Tappa privata':'← Tornei attivi'}</Link>
+          {!access&&<Link className="btn btn-ghost btn-sm" href="/atleta/classifica">Classifica generale</Link>}
           <h1 className="mt-athlete-brackets-title mx-auto text-2xl md:text-3xl font-semibold text-center">{tname || 'Tabellone finale'}</h1>
         </div>
 

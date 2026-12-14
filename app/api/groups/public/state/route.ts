@@ -1,3 +1,4 @@
+import { demoToken,demoId,demoGroups,demoBracket,previewDemoEnabled } from '../../../../../lib/privateTournamentDemo'
 // app/api/groups/public/state/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
@@ -15,7 +16,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ is_public: false, state: null, error: 'Missing tournament_id' }, { status: 400, headers })
   }
 
-  const {data,error} = await sb.rpc('mattabel_athlete_group_snapshot',{p_tournament_id:tid,p_request_id:crypto.randomUUID()})
+  if(previewDemoEnabled()&&tid===demoId&&req.nextUrl.searchParams.get('access')===demoToken)return NextResponse.json({is_public:true,state:demoGroups},{headers})
+  const {data,error} = await sb.rpc('mattabel_authorized_group_snapshot',{p_tournament_id:tid,p_token:req.nextUrl.searchParams.get('access') || null,p_request_id:crypto.randomUUID()})
 
   if (error) {
     return NextResponse.json({ is_public: false, state: null, error: error.message }, { status: 500, headers })

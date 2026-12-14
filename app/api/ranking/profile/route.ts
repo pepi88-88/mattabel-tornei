@@ -37,7 +37,7 @@ export async function GET(req:NextRequest){
   const athlete=matches[0].id
   const [results,tournaments,teams]=await Promise.all([
    db.from('rank_stage_result').select('stage_id').eq('player_id',playerId).in('stage_id',stages.data.map(s=>s.id)).gt('position',0),
-   db.from('tournaments').select('id,name,event_date,start_date').in('tour_id',tours.data.map(t=>t.id)).in('status',['open','closed']),
+   db.from('tournaments').select('id,name,event_date,start_date').in('tour_id',tours.data.map(t=>t.id)).in('status',['open','closed']).eq('is_private',false),
    db.from('teams').select('id,player_a,player_b').or(`player_a.eq.${athlete},player_b.eq.${athlete}`)
   ])
   if(results.error||tournaments.error||teams.error)throw Error('Lettura partecipazioni non riuscita')

@@ -1,4 +1,5 @@
 import './globals.css'
+import './private-tournaments.css'
 import type { Metadata, Viewport } from 'next'
 import AppHeader from '../components/AppHeader'
 import OfflineBootstrap from '../components/OfflineBootstrap'

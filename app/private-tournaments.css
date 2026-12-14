@@ -1,0 +1,11 @@
+
+/* Private tournament controls: retain the existing compact tour layout. */
+.mt-stage-create-buttons{display:flex;align-items:stretch;gap:7px;min-width:0}
+.mt-stage-create-buttons>.btn:first-child{flex:1;min-width:0}
+.mt-stage-create-buttons>.mt-private-button{flex:0 0 auto;width:auto!important;white-space:nowrap;font-size:12px;padding:6px 9px}
+.mt-private-button.btn{background:#7f2633!important;border-color:#c64e5e!important;color:#fff4f5!important}
+.mt-private-button.btn:hover{background:#a33141!important}
+.mt-private-badge{display:inline-flex;align-items:center;font-size:10px;font-weight:800;border-radius:20px;padding:3px 8px;background:#822f3b;color:#ffe1e5;white-space:nowrap}
+.mt-stage-private{border-left:3px solid #ee5968!important;background:color-mix(in srgb,#9a3340 14%,transparent)!important;padding-left:9px!important;border-radius:5px}
+@media(min-width:1001px){html[data-mattabel-theme="dark"] .mt-stage-create,html[data-mattabel-theme="blu"] .mt-stage-create{grid-template-columns:minmax(155px,1.15fr) minmax(140px,.8fr) minmax(70px,.4fr) minmax(105px,.65fr) minmax(240px,1.2fr)}}
+@media(max-width:1000px){.mt-stage-create-buttons{grid-column:1/-1}}

@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
 
     let q = s
       .from('tournaments')
-      .select('id, name, title, event_date, status, max_teams')
+      .select('id, name, event_date, status, max_teams').eq('is_private',false)
       .order('event_date', { ascending: false })
 
     if (tourId) {
@@ -27,8 +27,8 @@ export async function GET(req: NextRequest) {
 
     const items = (data || []).map(t => ({
       id: String(t.id),
-      name: t.name ?? t.title ?? '',
-      title: t.title ?? t.name ?? '',
+      name: t.name ?? '',
+      title: t.name ?? '',
       event_date: t.event_date ?? null,
       status: t.status ?? null,
       max_teams: t.max_teams ?? null,

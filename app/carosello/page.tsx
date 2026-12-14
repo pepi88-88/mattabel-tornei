@@ -195,7 +195,7 @@ export default function DeskCarousel(){
    const basic=await fetch('/api/tournaments?include_closed=1',{cache:'no-store'})
    if(!basic.ok)throw new Error('Elenco tornei non disponibile')
    const initial=await basic.json()
-   const open=((initial.items||[]) as any[]).filter(t=>!t.archived&&
+   const open=((initial.items||[]) as any[]).filter(t=>!t.is_private&&!t.archived&&
     !['closed','finished','completed','archived'].includes(String(t.status||'').toLowerCase().trim()))
    let mapped:Record<string,Tournament>={}
    let message=''

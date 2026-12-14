@@ -16,12 +16,12 @@ export async function PATCH(req:NextRequest){
  try{link=normalizeRegistrationUrl(body.registration_url)}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Link non valido.'},{status:400})}
  const s=supabaseAdmin()
  // Write only this column, and only on the selected open tournament.
- let q=s.from('tournaments').update({registration_url:link}).eq('id',body.id).eq('tour_id',body.tour_id).eq('status','open')
+ let q=s.from('tournaments').update({registration_url:link}).eq('id',body.id).eq('tour_id',body.tour_id).eq('status','open').eq('is_private',false)
  q=body.expected===null?q.is('registration_url',null):q.eq('registration_url',body.expected)
  const {data,error}=await q.select('id,registration_url').maybeSingle()
  if(error){console.error('[registration-links]',error.code);return NextResponse.json({error:'Impossibile salvare il link su Supabase.'},{status:500})}
  if(!data){
-  const current=await s.from('tournaments').select('id,status,registration_url').eq('id',body.id).eq('tour_id',body.tour_id).maybeSingle()
+  const current=await s.from('tournaments').select('id,status,registration_url').eq('id',body.id).eq('tour_id',body.tour_id).eq('is_private',false).maybeSingle()
   if(!current.error&&current.data?.status==='open'&&current.data.registration_url===link)return NextResponse.json({item:{id:body.id,registration_url:link}})
   return NextResponse.json({error:'La tappa o il link è cambiato. Chiudi la finestra, aggiorna e riprova.'},{status:409})
  }

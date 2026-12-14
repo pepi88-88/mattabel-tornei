@@ -2,6 +2,7 @@
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
 import RegistrationLinksDialog from './RegistrationLinksDialog'
+import { demoEvent,demoToken } from '../../../lib/privateTournamentDemo'
 
 const fetcher = (u: string) =>
   fetch(u, { cache: 'no-store', headers: { 'x-role': 'admin' } }).then(async r => {if(!r.ok)throw new Error('Caricamento non riuscito');return r.json()})
@@ -11,6 +12,33 @@ export default function Page(){
   const [tourId, setTourId] = useState<string>('')
   const [showClosed,setShowClosed]=useState(false)
   const [linksOpen,setLinksOpen]=useState(false)
+  const [privateDemo,setPrivateDemo]=useState<any|null>(null)
+  const [privateLink,setPrivateLink]=useState<{id:string;name:string;token:string;enabled:boolean;demo?:boolean}|null>(null)
+  const [busy,setBusy]=useState(false)
+  const privateUrl=(token:string)=>window.location.origin+'/atleta/privato/'+token
+  async function manageLink(tp:any){
+    if(tp.demo){setPrivateLink({id:tp.id,name:tp.name,token:demoToken,enabled:true,demo:true});return}
+    const res=await fetch('/api/tournaments/private-link?id='+encodeURIComponent(tp.id),{cache:'no-store'})
+    const j=await res.json().catch(()=>({}))
+    if(!res.ok)return alert(j.error||'Impossibile caricare il link privato')
+    setPrivateLink({id:tp.id,name:tp.name,token:j.token,enabled:j.enabled})
+  }
+  async function changeLink(action:'rotate'|'enable'|'disable'){
+    if(!privateLink||privateLink.demo||busy)return
+    if(action==='rotate'&&!confirm('Rigenerare il link? Quello precedente non funzionerà più.'))return
+    if(action==='disable'&&!confirm('Disattivare il link? I partecipanti non potranno più accedere.'))return
+    setBusy(true)
+    try{
+      const r=await fetch('/api/tournaments/private-link',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:privateLink.id,action})})
+      const j=await r.json();if(!r.ok)throw Error(j.error||'Errore aggiornamento')
+      setPrivateLink({...privateLink,token:j.token,enabled:j.enabled})
+    }catch(e:any){alert(e.message)}finally{setBusy(false)}
+  }
+  async function copyLink(){
+    if(!privateLink?.enabled)return
+    const url=privateUrl(privateLink.token)
+    try{await navigator.clipboard.writeText(url);alert('Link copiato!')}catch{prompt('Copia il link riservato:',url)}
+  }
 
   useEffect(()=>{
     const saved = localStorage.getItem('selectedTourId')
@@ -37,7 +65,7 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
 
   // Ordina le tappe: APERTE → CHIUSE → ARCHIVIATE
   const tapSorted = useMemo(() => {
-    const arr = (taps?.items ?? []).slice()
+    const arr = [...(taps?.items ?? []),...(privateDemo?.tour_id===tourId?[privateDemo]:[])]
     const rank = (t: any) => {
       if (t?.archived) return 2
       const s = String(t?.status || '').toLowerCase()
@@ -52,7 +80,7 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
       return String(a?.name || '').localeCompare(String(b?.name || ''))
     })
     return arr
-  }, [taps?.items])
+  }, [taps?.items,privateDemo,tourId])
   const openTaps=tapSorted.filter((t:any)=>t.status!=='closed'&&!t.archived)
   const shownTaps=showClosed?tapSorted:openTaps
   const hiddenCount=tapSorted.length-openTaps.length
@@ -109,8 +137,12 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
   const [mult, setMult] = useState<number>(1)
   const [max,  setMax]  = useState<number | ''>('')
 
-  async function createTappa(){
+  async function createTappa(isPrivate=false){
     if (!tourId) return alert('Seleziona prima un Tour')
+    if(!name.trim())return alert('Inserisci il nome della tappa')
+    if(busy)return
+    setBusy(true)
+    try{
     const res = await fetch('/api/tournaments', {
       method:'POST',
       headers:{
@@ -121,14 +153,22 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
         tour_id: tourId,
         name,
         event_date: date || null,
-        multiplier: mult,
+        multiplier: isPrivate?1:mult,
+        is_private:isPrivate,
         max_teams:  max === '' ? null : Number(max),
       })
     })
     const j = await res.json().catch(()=>({}))
+    if(isPrivate&&j.preview_demo){
+      const demo={...demoEvent,tour_id:tourId,name:name.trim()+' · DEMO',event_date:date||demoEvent.event_date,max_teams:max||6,is_private:true,multiplier:1,demo:true}
+      setPrivateDemo(demo);setPrivateLink({id:demo.id,name:demo.name,token:demoToken,enabled:true,demo:true})
+      return
+    }
     if (!res.ok) { alert(j?.error || 'Errore creazione tappa'); return }
+    if(isPrivate&&j.token)setPrivateLink({id:j.item.id,name:j.item.name,token:j.token,enabled:true})
     setName('Nuova tappa'); setDate(''); setMult(1); setMax('')
     refreshTaps()
+    }catch(e:any){alert(e.message||'Errore creazione tappa')}finally{setBusy(false)}
   }
 
   async function updateMaxTeams(tappaId:string, value:number | ''){
@@ -163,10 +203,12 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
     refreshTaps()
   }
 
-  async function deleteTappa(id:string){
+  async function deleteTappa(id:string,isPrivate=false,demo=false){
+    if(demo){if(confirm('Rimuovere la tappa dimostrativa?'))setPrivateDemo(null);return}
+    if(isPrivate&&!confirm('Eliminare definitivamente questa tappa privata? Iscrizioni, gironi, tabelloni e risultati saranno cancellati; i giocatori restano in anagrafica.'))return
     const key = prompt('Password cancellazione TAPPA:')
     if(!key) return
-    const res = await fetch(`/api/tournaments?id=${encodeURIComponent(id)}`, {
+    const res = await fetch(`/api/tournaments?id=${encodeURIComponent(id)}${isPrivate?'&confirm_private=1':''}`, {
       method:'DELETE',
       headers:{
         'x-role':'admin',
@@ -218,7 +260,10 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
         </div>
         <input className="input" type="number" placeholder="Moltiplicatore" value={mult} onChange={e=>setMult(Number(e.target.value))} />
         <input className="input" type="number" placeholder="Max squadre (opz.)" value={max} onChange={e=>setMax(e.target.value===''? '': Number(e.target.value))} />
-        <button className="btn" onClick={createTappa}>Crea Tappa</button>
+        <div className="mt-stage-create-buttons">
+          <button className="btn" disabled={busy} onClick={()=>createTappa(false)}>Crea Tappa</button>
+          <button className="btn mt-private-button" disabled={busy} onClick={()=>createTappa(true)} title="Crea una tappa accessibile solo tramite link">🔒 Tappa Privata</button>
+        </div>
       </div>
 
       {/* Lista tappe */}
@@ -234,11 +279,11 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
         {tapsError?<p role="alert" className="text-sm text-red-400">Caricamento tappe non riuscito. <button className="underline" onClick={()=>void refreshTaps()}>Riprova</button></p>:tapsLoading?<p className="text-sm opacity-70">Caricamento…</p>:shownTaps.length ? (
           <div className="mt-stage-rows space-y-2">
             {shownTaps.map((tp: any) => (
-              <div key={tp.id} className="mt-stage-row flex items-center justify-between border-b border-neutral-800 py-2">
+              <div key={tp.id} className={`mt-stage-row flex items-center justify-between border-b border-neutral-800 py-2 ${tp.is_private?'mt-stage-private':''}`}>
                 <div className="mt-stage-info">
-                  <div className="font-medium">{tp.name}</div>
+                  <div className="font-medium">{tp.name} {tp.is_private&&<span className="mt-private-badge">🔒 PRIVATA{tp.demo?' · DEMO':''}</span>}</div>
                   <div className="text-xs text-neutral-400">
-                    Data: {tp.event_date ?? '—'} · Moltiplicatore: {tp.multiplier}
+                    Data: {tp.event_date ?? '—'} · {tp.is_private?'Fuori classifica': 'Moltiplicatore: '+tp.multiplier}
                   </div>
                   <div className="mt-stage-status mt-1 flex items-center gap-2">
                     <span className="text-xs text-neutral-400">Stato:</span>
@@ -262,31 +307,32 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
                   </div>
                 </div>
 
-                <div className="mt-stage-actions flex items-center gap-2">
+                <div className="mt-stage-actions flex items-center gap-2 flex-wrap">
+                  {tp.is_private&&<button className="btn mt-private-button" onClick={()=>manageLink(tp)}>🔗 Link privato</button>}
                   <div className="mt-stage-max flex items-center gap-1">
                     <span className="text-xs text-neutral-400">Max</span>
                     <input
                       className="input w-20"
                       type="number"
-                      value={tp.max_teams ?? ''}
+                      value={tp.max_teams ?? ''} disabled={tp.demo}
                       onChange={(e) =>
                         updateMaxTeams(tp.id, e.target.value === '' ? '' : Number(e.target.value))
                       }
                     />
                   </div>
 
-                  {tp.status !== 'closed' && (
+                  {!tp.demo && tp.status !== 'closed' && (
                     <button className="btn" title="Chiudi tappa" onClick={() => patchTappaSecure(tp.id, { status: 'closed' })}>
                       Chiudi
                     </button>
                   )}
-                  {tp.status === 'closed' && (
+                  {!tp.demo && tp.status === 'closed' && (
                     <button className="btn" title="Riapri tappa" onClick={() => patchTappaSecure(tp.id, { status: 'open' })}>
                       Riapri
                     </button>
                   )}
 
-                  <button className="btn" onClick={() => deleteTappa(tp.id)}>Elimina</button>
+                  <button className="btn" onClick={() => deleteTappa(tp.id,tp.is_private,tp.demo)}>Elimina</button>
                 </div>
               </div>
             ))}
@@ -301,7 +347,21 @@ const { data: taps, error:tapsError, isLoading:tapsLoading, mutate: refreshTaps 
           </button>
         </div>
       </div>
-      {linksOpen&&<RegistrationLinksDialog key={tourId} tourId={tourId} tourName={tours?.items?.find((t:any)=>t.id===tourId)?.name||'Tour selezionato'} stages={openTaps} onClose={()=>setLinksOpen(false)} onSaved={()=>refreshTaps()}/>}
+      {privateLink&&<div className="fixed inset-0 z-[100] bg-black/70 flex items-center justify-center p-4" role="presentation" onClick={()=>setPrivateLink(null)}>
+        <section role="dialog" aria-modal="true" aria-label="Link tappa privata" onClick={e=>e.stopPropagation()} className="card w-full max-w-lg p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2"><h2 className="font-bold text-lg">🔒 Link tappa privata</h2><button className="btn" onClick={()=>setPrivateLink(null)}>Chiudi</button></div>
+          <p className="font-medium break-words">{privateLink.name}</p>
+          {privateLink.demo&&<p className="text-sm text-amber-400">Preview: esempio dimostrativo. Nessuna tappa reale viene creata nel database.</p>}
+          <span className={privateLink.enabled?'text-green-400':'text-red-400'}>{privateLink.enabled?'Link attivo':'Link disattivato'}</span>
+          <input className="input w-full" aria-label="URL riservato" readOnly value={privateUrl(privateLink.token)} onFocus={e=>e.currentTarget.select()}/>
+          <p className="text-sm opacity-75">Chiunque abbia questo link può consultare i gironi e i tabelloni che rendi visibili. Non appare nell’elenco atleta.</p>
+          <div className="flex gap-2 flex-wrap"><button className="btn mt-private-button" disabled={!privateLink.enabled} onClick={copyLink}>Copia link</button>
+          {privateLink.enabled&&<a className="btn" href={privateUrl(privateLink.token)} target="_blank" rel="noopener noreferrer">Apri link</a>}
+          {!privateLink.demo&&<><button className="btn" disabled={busy} onClick={()=>changeLink(privateLink.enabled?'disable':'enable')}>{privateLink.enabled?'Disattiva':'Riattiva'}</button><button className="btn" disabled={busy} onClick={()=>changeLink('rotate')}>Rigenera</button></>}
+          </div>
+        </section>
+      </div>}
+      {linksOpen&&<RegistrationLinksDialog key={tourId} tourId={tourId} tourName={tours?.items?.find((t:any)=>t.id===tourId)?.name||'Tour selezionato'} stages={openTaps.filter((t:any)=>!t.is_private)} onClose={()=>setLinksOpen(false)} onSaved={()=>refreshTaps()}/>}
     </div>
   )
 }

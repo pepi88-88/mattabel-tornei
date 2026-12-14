@@ -1,6 +1,7 @@
 // app/api/auth/login/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { createSuperSession, SUPER_COOKIE, SUPER_SESSION_TTL, notificationsEnabled } from '../../../../lib/superadmin-session'
+import { makeStaffSession, STAFF_COOKIE, STAFF_TTL } from '../../../../lib/staffSession'
 import { timingSafeEqual } from 'node:crypto'
 
 export async function POST(req: NextRequest) {
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
   }
 
   const res = NextResponse.json({ ok: true, role })
+  res.cookies.set(STAFF_COOKIE,await makeStaffSession(role),{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',path:'/',maxAge:STAFF_TTL})
 
   // Role is stored server-side in an HttpOnly cookie, independent of
   // client-side localStorage. Branding settings are Admin-only.

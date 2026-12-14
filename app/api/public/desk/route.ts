@@ -52,7 +52,7 @@ export async function GET() {
   try {
     const sb = getSupabaseAdmin()
     const {data: all, error} = await sb.from('tournaments')
-      .select('*')
+      .select('*').eq('is_private',false)
       .order('event_date',{ascending:true})
     if(error) throw error
     const open = (all || []).filter(isOpen).slice(0,24)
