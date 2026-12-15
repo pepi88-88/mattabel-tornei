@@ -581,15 +581,23 @@ function commitTimeUncontrolled(
 
   // setter helper
   function setTime(L: string, idx: number, val: string) {
-    const arr = [...(times[L] ?? [])]; arr[idx] = val
-    setTimes(t => ({ ...t, [L]: arr }))
+    // Read the latest state inside the updater: fast consecutive edits cannot
+    // replace another match's changes with a stale array.
+    setTimes(prev => {
+      if ((prev[L]?.[idx] ?? '') === val) return prev
+      const arr = [...(prev[L] ?? [])]
+      arr[idx] = val
+      return { ...prev, [L]: arr }
+    })
   }
   function setScore(L: string, idx: number, side: 'a' | 'b', val: string) {
-    const arr = [...(scores[L] ?? [])]
-    const row = arr[idx] ?? { a: '', b: '' }
-    row[side] = val
-    arr[idx] = row
-    setScores(s => ({ ...s, [L]: arr }))
+    setScores(prev => {
+      const row = prev[L]?.[idx] ?? { a: '', b: '' }
+      if (row[side] === val) return prev
+      const arr = [...(prev[L] ?? [])]
+      arr[idx] = { ...row, [side]: val }
+      return { ...prev, [L]: arr }
+    })
   }
 
   // ---- UI: cards gironi
@@ -672,9 +680,12 @@ function commitTimeUncontrolled(
   }
 
    // ---- UI: partite (due colonne)
-  function SchedulesRow({ pair }: { pair: string[] }) {
+  // Render helper, not a component declared inside GironiPage. React must
+  // reconcile the same keyed DOM nodes on edits and save-status updates,
+  // otherwise the active input is unmounted and loses its caret / raw text.
+  function renderSchedulesRow(pair: string[], key: string) {
     return (
-      <div className="mt-schedule-pair grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <div key={key} className="mt-schedule-pair grid grid-cols-1 xl:grid-cols-2 gap-4">
         {pair.map(L => {
           const color = colorFor(L)
           const rows = scheduleRows(L)
@@ -771,10 +782,13 @@ function commitTimeUncontrolled(
                                className="input h-8 w-[38px] px-1 text-center text-xs"
                                title="Campo della partita" placeholder="C."
                                value={matchFields[L]?.[r.matchIdx] ?? gField[L] ?? ''}
-                               onChange={e => setMatchFields(prev => {
-                                 const arr = [...(prev[L] || [])]; arr[r.matchIdx] = e.target.value.replace(/[^0-9]/g,'').slice(0,2)
-                                 return {...prev,[L]:arr}
-                               })}/>
+                               onChange={e => {
+                                 const value = e.currentTarget.value.replace(/[^0-9]/g,'').slice(0,2)
+                                 setMatchFields(prev => {
+                                   const arr = [...(prev[L] || [])]; arr[r.matchIdx] = value
+                                   return {...prev,[L]:arr}
+                                 })
+                               }}/>
                            ) : <div className="w-[38px]"/>}
                            {/* Team / Set */}
                           <div className="min-w-0 truncate text-xs text-right pr-0.5">
@@ -985,7 +999,7 @@ function commitTimeUncontrolled(
 
           {/* griglia partite: A|B poi C|D ... */}
           <div className="mt-groups-schedules space-y-4">
-            {chunk(letters, 2).map((pair, i) => <SchedulesRow key={`s2-${i}`} pair={pair} />)}
+            {chunk(letters, 2).map((pair, i) => renderSchedulesRow(pair, `s2-${i}`))}
           </div>
         </div>
 
