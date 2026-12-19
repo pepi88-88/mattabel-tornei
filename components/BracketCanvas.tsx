@@ -460,6 +460,8 @@ const thirdB = SF2 ? (loserOfNode(SF2) || `Loser ${SF2.code} — ${bracket.title
                         // vincente della finale (se selezionato)
                         const w = localWinners[final.code]
                         if (!w) return `Winner ${final.code} — ${bracket.title}`
+                        // A two-team SE final is itself round 1 and has no predecessor nodes.
+                        if (final.round === 1) return lastSurnames(winnerOfNode(final) || `Winner ${final.code} — ${bracket.title}`)
                         const pa = se.nodes[final.fromA!], pb = se.nodes[final.fromB!]
                         const wa = winnerOfNode(pa), wb = winnerOfNode(pb)
                         return lastSurnames(w === 'A' ? (wa || `Winner ${pa.code} — ${bracket.title}`) : (wb || `Winner ${pb.code} — ${bracket.title}`))
