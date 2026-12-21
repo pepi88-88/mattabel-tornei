@@ -1,5 +1,7 @@
 'use client'
 
+import { compactTeamLabel as lastSurnames } from '../lib/names'
+
 import React, { useEffect, useMemo, useState } from 'react'
 
 /* ===================== Costanti UI ===================== */
@@ -33,11 +35,6 @@ export type ScoreMap = Record<string, { A: number; B: number }>;
 const nextPow2 = (n:number) => { let p=1; while(p<n) p<<=1; return p }
 const uid = () => Math.random().toString(36).slice(2,10)
 
-function lastSurnames(label: string) {
-  const ln = (s: string) => s.trim().replace(/\s+[A-Z]\.?$/u, '').split(/\s+/)[0] || ''
-  const parts = String(label).replace(/—/g,'/').split('/').map(p=>p.trim()).filter(Boolean)
-  return parts.length>=2 ? `${ln(parts[0])} / ${ln(parts[1])}` : ln(String(label))
-}
 function parseRefToken(token: string): { kind: 'WIN'|'LOSE'; ref: string } | null {
   // accetta: "Vincente R1M1", "Winner R1M1", "Perdente A1", "Loser 7", "Vincente (A1)"
   const m = String(token).trim().match(/^(Vincente|Winner|Perdente|Loser)\s+\(?(.+?)\)?$/i);

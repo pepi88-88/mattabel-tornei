@@ -1,5 +1,7 @@
 'use client'
 
+import { compactTeamLabel as lastSurnames } from '../../../lib/names'
+
 
 import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import {flushSnapshot,stageSnapshot,readSnapshot,readTournamentState,SaveConflict,saveMessage,same,serializeSave} from '../../../lib/autosave'
@@ -58,52 +60,6 @@ function normalizeMeta(
 // ------------------------------------------------------------
 // Helper nomi brevi (cognomi) + risolutore token→nome
 // ------------------------------------------------------------
-function shortSurname(full: string) {
-  // es.: "DELLA COSTANZA M." -> ["DELLA","COSTANZA"]
-  const s = String(full || '').trim().replace(/\s+[A-Z]\.?$/u, '')
-  const parts = s.split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return ''
-
-  // particelle in MAIUSCOLO per confronto; l’output mantiene il casing originale
-  const PARTICLES = new Set([
-    'DE','DEL','DEI','DEGLI','DEGLI','DELLA','DELL','DELL’','DELL\'','DELLA','DELLE','DELLO',
-    'DI','D’','D\'','DA','DAL','DALLA','DALL\'','DALL’',
-    'LA','LE','LO',
-    'VAN','VON','VANDER','DER',
-  ])
-
-  // prendi almeno l’ultima parola; poi risali all’indietro finché trovi particelle
-  let start = parts.length - 1
-  while (start - 1 >= 0) {
-    const prevRaw = parts[start - 1]
-    const prevU = prevRaw.toUpperCase()
-    if (PARTICLES.has(prevU)) {
-      start -= 1
-    } else {
-      break
-    }
-  }
-
-  // ricompone dal primo elemento “di cognome” fino alla fine
-  return parts.slice(start).join(' ')
-}
-
-
-function lastSurnames(label: string) {
-  const s = String(label || '').trim()
-  if (!s) return ''
-
-  // ✅ Se NON c'è separatore (2x2 usa "/" o "—"), allora è un nome squadra → non toccare
-  if (!s.includes('—') && !s.includes('/')) return s
-
-  // altrimenti applica la logica cognomi
-  const parts = s.replace(/—/g, '/').split('/').map(p => p.trim()).filter(Boolean)
-  if (parts.length >= 2) return `${shortSurname(parts[0])} / ${shortSurname(parts[1])}`
-  return shortSurname(s)
-}
-
-
-
 function makeSlotResolver(
   tourId?: string,
   tId?: string,

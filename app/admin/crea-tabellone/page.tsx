@@ -1,5 +1,7 @@
 'use client'
 
+import { compactTeamLabel as pairFromLabelString, compactTeamLabel as lastSurnames, teamSurname } from '../../../lib/names'
+
 
 import PrivateTournamentOption from '../../../components/PrivateTournamentOption'
 import {flushSnapshot,stageSnapshot,readSnapshot,readTournamentState,SaveConflict,saveMessage} from '../../../lib/autosave'
@@ -308,17 +310,6 @@ type GmStore = {
 }
 
 // normalizza “CognomeA / CognomeB”
-function pairFromLabelString(label: string): string {
-  const lastFrom = (s: string) => {
-    const cleaned = s.trim().replace(/\s+[A-Z]\.?$/u, '')
-    const parts = cleaned.split(/\s+/)
-    return (parts.pop() || '').trim()
-  }
-  const parts = String(label || '').replace(/—/g,'/').split('/').map(s=>s.trim()).filter(Boolean)
-  if (parts.length >= 2) return `${lastFrom(parts[0])} / ${lastFrom(parts[1])}`
-  return lastFrom(String(label || ''))
-}
-
 // carica stato “gironi” da Supabase (stesso endpoint della pagina /admin/gironi)
 async function loadGroupsStateFromSupabase(tappaId: string): Promise<{
   meta: Record<string, { capacity: number, format?: 'pool'|'ita' }>,
@@ -387,30 +378,12 @@ type Persist = {
   assign: Record<string, string>
   labels?: Record<string, string>
 }
-const lastSurnames = (label:string) => {
-  const ln = (s: string) => {
-    const cleaned = s.trim().replace(/\s+[A-Z]\.?$/u, '')
-    const parts = cleaned.split(/\s+/)
-    return (parts[0] ?? '').trim()
-  }
-  const parts = String(label).replace(/—/g,'/').split('/').map(p=>p.trim()).filter(Boolean)
-  if (parts.length >= 2) return `${ln(parts[0])} / ${ln(parts[1])}`
-  return ln(String(label))
-}
 async function fetchRegNames(tId:string): Promise<string[]> {
   try {
     const r = await fetch(`/api/registrations/by-tournament?tournament_id=${tId}`, { cache: 'no-store' })
     const j = await r.json()
     const items = Array.isArray(j?.items) ? j.items : []
-    return items.map((x:any) => {
-      const label = x?.label || ''
-      const a = x?.player_a || x?.playerA || x?.a || x?.pa
-      const b = x?.player_b || x?.playerB || x?.b || x?.pb
-      if (label) return lastSurnames(label)
-      const A = a ? lastSurnames(String(a?.full_name || a?.display_name || a?.surname || a?.last_name || a)) : ''
-      const B = b ? lastSurnames(String(b?.full_name || b?.display_name || b?.surname || b?.last_name || b)) : ''
-      return [A,B].filter(Boolean).join(' / ')
-    })
+    return items.map((x:any) => teamSurname(x))
   } catch { return [] }
 }
 async function loadNamesBySlot(tId:string, meta: GroupMeta[]): Promise<Record<string,string>> {

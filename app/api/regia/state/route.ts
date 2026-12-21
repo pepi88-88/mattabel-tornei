@@ -1,3 +1,4 @@
+import { compactTeamLabel as lastSurnames } from '../../../../lib/names'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseServer'
 import { requireAdmin } from '@/lib/auth'
@@ -130,36 +131,6 @@ function normalizeBracket(b: any): Bracket {
     prelims: b?.type === 'PSE' || b?.type === 'PDE' ? Array.from({length:b?.type === 'PSE' && n === 24 ? 8 : 4}, (_,i)=>({A:b?.prelims?.[i]?.A??'-',B:b?.prelims?.[i]?.B??'-'})) : undefined,
     slots,
   }
-}
-
-function shortSurname(full: string) {
-  const s = String(full || '').trim().replace(/\s+[A-Z]\.?$/u, '')
-  const parts = s.split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return ''
-
-  const PARTICLES = new Set([
-    'DE', 'DEL', 'DEI', 'DEGLI', 'DELLA', 'DELL', 'DELL’', "DELL'",
-    'DELLE', 'DELLO', 'DI', 'D’', "D'", 'DA', 'DAL', 'DALLA', 'DALL’', "DALL'",
-    'LA', 'LE', 'LO', 'VAN', 'VON', 'VANDER', 'DER',
-  ])
-
-  let start = parts.length - 1
-  while (start - 1 >= 0) {
-    const prev = parts[start - 1].toUpperCase()
-    if (PARTICLES.has(prev)) start -= 1
-    else break
-  }
-
-  return parts.slice(start).join(' ')
-}
-
-function lastSurnames(label: string) {
-  const s = String(label || '').trim()
-  if (!s) return ''
-  if (!s.includes('—') && !s.includes('/')) return s
-  const parts = s.replace(/—/g, '/').split('/').map((p) => p.trim()).filter(Boolean)
-  if (parts.length >= 2) return `${shortSurname(parts[0])} / ${shortSurname(parts[1])}`
-  return shortSurname(s)
 }
 
 function rrPairs(n: number) {

@@ -1,40 +1,7 @@
 import { isGroupComplete } from './groupCompletion'
 
-function shortSurname(full: string) {
-  const s = String(full || '').trim().replace(/\s+[A-Z]\.?$/u, '')
-  const parts = s.split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return ''
-
-  const PARTICLES = new Set([
-    'DE','DEL','DEI','DEGLI','DELLA','DELL','DELL’','DELL\'','DELLE','DELLO',
-    'DI','D’','D\'','DA','DAL','DALLA','DALL\'','DALL’',
-    'LA','LE','LO',
-    'VAN','VON','VANDER','DER',
-  ])
-
-  let start = parts.length - 1
-  while (start - 1 >= 0) {
-    const prevU = parts[start - 1].toUpperCase()
-    if (PARTICLES.has(prevU)) start -= 1
-    else break
-  }
-
-  return parts.slice(start).join(' ')
-}
-
-export function lastSurnames(label: string) {
-  const raw = String(label || '').trim()
-  if (!raw) return ''
-
-  // se è una squadra "team_name" (nessun separatore) => NON tagliare
-  const hasSep = raw.includes('—') || raw.includes('/')
-  if (!hasSep) return raw
-
-  const parts = raw.replace(/—/g, '/').split('/').map(p => p.trim()).filter(Boolean)
-  if (parts.length >= 2) return `${shortSurname(parts[0])} / ${shortSurname(parts[1])}`
-  return shortSurname(raw)
-}
-
+import { compactTeamLabel as lastSurnames } from './names'
+export { compactTeamLabel as lastSurnames } from './names'
 
 /* ===== stato pubblico gironi (esteso) ===== */
 type PublicPersist = {

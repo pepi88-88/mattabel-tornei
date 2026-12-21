@@ -1,5 +1,7 @@
 'use client'
 
+import { compactTeamLabel as bothSurnames } from '../lib/names'
+
 import React, { useEffect, useMemo, useState } from 'react'
 
 /* chiave stabile anche se manca/cambia l'ID del tabellone */
@@ -32,16 +34,6 @@ type Props = {
 }
 
 /* =================== util comuni (come in gironi) =================== */
-function bothSurnames(label: string) {
-  const ln = (s: string) => {
-    const cleaned = s.trim().replace(/\s+[A-Z]\.?$/u, '')
-    return (cleaned.split(/\s+/)[0] ?? '').trim()
-  }
-  const parts = String(label).replace(/—/g,'/').split('/').map(p=>p.trim()).filter(Boolean)
-  if (parts.length >= 2) return `${ln(parts[0])} / ${ln(parts[1])}`
-  return ln(String(label))
-}
-
 /* round-robin fino a 6 */
 function rr(n: number) {
   const t = Array.from({ length: n }, (_, i) => i + 1)

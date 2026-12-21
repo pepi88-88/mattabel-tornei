@@ -1,4 +1,21 @@
 // lib/names.ts
+/** Already-compact team labels contain complete surnames, not full personal names.
+ * Never infer a surname by splitting an already compact label into words.
+ * The old em-dash format may contain full given names, so keep its conservative
+ * fallback unless an explicit final initial identifies a compact surname.
+ */
+export function compactTeamLabel(value: string): string {
+  const raw=String(value ?? '').trim()
+  if(!raw || !raw.includes('—') || raw==='—' || /^(Winner|Loser|Vincente|Perdente)\b/i.test(raw)) return raw
+  const legacyPart=(part:string)=>{
+    const text=part.trim()
+    if(/^(IN CERCA|CDC|BYE|LOOKING)$/i.test(text))return text
+    if(/\s+\p{Lu}\.?$/u.test(text))return text.replace(/\s+\p{Lu}\.?$/u,'')
+    return text.split(/\s+/)[0]||''
+  }
+  return raw.split('—').map(legacyPart).filter(Boolean).join(' / ')
+}
+
 export type PlayerLike =
   | string
   | { [k: string]: any }
@@ -13,8 +30,7 @@ const lastFromString = (s: any) => {
   if (!str) return ''
   // rimuove iniziali finali tipo "P." / "P"
   const cleaned = str.replace(/\s+[A-Z]\.?$/u, '')
-  const parts = cleaned.split(/\s+/)
-  return parts[parts.length - 1] || ''
+  return cleaned
 }
 
 const lastFromObj = (p: PlayerLike): string => {
@@ -61,6 +77,13 @@ const lastFromLabel = (row: any, which: 'a'|'b'): string => {
 
 /** Restituisce "CognomeA / CognomeB" per una riga iscrizione */
 export function teamSurname(row: any): string {
+  if (typeof row?.label_short==='string' && row.label_short.trim()) return row.label_short.trim()
+  if (typeof row?.team_name==='string' && row.team_name.trim()) return row.team_name.trim()
+  if (row?.players?.a?.last_name) {
+    const a=String(row.players.a.last_name).trim()
+    const b=row.partner_status==='looking'?'IN CERCA':row.partner_status==='cdc'?'CDC':String(row.players?.b?.last_name||'').trim()
+    return [a,b].filter(Boolean).join(' / ')
+  }
   const a =
     lastFromObj(row?.player_a) ||
     lastFromObj(row?.playerA)  ||

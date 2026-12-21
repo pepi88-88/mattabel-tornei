@@ -1,5 +1,7 @@
 'use client'
 
+import { compactTeamLabel as pairFromLabelString, teamSurname as labelSurnamesFromRegistration } from '../../../../lib/names'
+
 /**
  * app/admin/produttore/sorgenti/page.tsx
  * ------------------------------------------------------------------
@@ -208,40 +210,6 @@ async function fetchRegistrations(tId: string) {
 }
 
 /** “CognomeA / CognomeB” da stringhe eterogenee */
-function pairFromLabelString(label: string): string {
-  const lastFrom = (s: string) => {
-    const cleaned = s.trim().replace(/\s+[A-Z]\.?$/u, '')
-    const parts = cleaned.split(/\s+/)
-    return (parts.pop() || '').trim()
-  }
-  const parts = String(label || '').replace(/—/g,'/').split('/').map(s=>s.trim()).filter(Boolean)
-  if (parts.length >= 2) return `${lastFrom(parts[0])} / ${lastFrom(parts[1])}`
-  return lastFrom(String(label || ''))
-}
-
-/** “CognomeA / CognomeB” da un item registrations (label o oggetti) — usata solo per fallback Avulsa */
-function labelSurnamesFromRegistration(reg: any): string {
-  const LN = ['cognome','surname','last_name','lastName','family_name']
-  const FN = ['nome','first_name','name','firstName','given_name']
-  const lastFromString = (s: any) => pairFromLabelString(String(s ?? ''))
-  const lastFromObj = (p: any): string => {
-    if (!p) return ''
-    if (typeof p === 'string') return lastFromString(p)
-    for (const k of LN) if (p[k]) return String(p[k])
-    for (const k of [...FN, 'full_name', 'display_name']) if (p[k]) return lastFromString(p[k])
-    return ''
-  }
-  const a =
-    lastFromObj(reg.player_a) || lastFromObj(reg.playerA) ||
-    lastFromObj(reg.a)        || lastFromObj(reg.pa)      ||
-    lastFromString(reg?.label?.split('—')[0]?.split('/')?.[0])
-  const b =
-    lastFromObj(reg.player_b) || lastFromObj(reg.playerB) ||
-    lastFromObj(reg.b)        || lastFromObj(reg.pb)      ||
-    lastFromString(reg?.label?.split('—')[1]?.split('/')?.[0])
-  return [a,b].filter(Boolean).join(' / ')
-}
-
 /* ---- Loader gm store / scores (da /admin/gironi & /admin/risultati) -------- */
 function loadGmStore(tappaId: string): GmStore | null {
   try {
