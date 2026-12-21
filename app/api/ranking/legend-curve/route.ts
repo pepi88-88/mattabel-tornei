@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
 
 // (opzionali ma utili nei deploy su Vercel/Edge)
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+export const revalidate = 0
+export const fetchCache = 'force-no-store'
+const headers = { 'Cache-Control': 'private, no-store, no-cache, max-age=0, must-revalidate', 'CDN-Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': 'no-store' }
 
 // Tipi lato API
 type Bucket = 'S' | 'M' | 'L' | 'XL'
@@ -26,12 +29,12 @@ const toRow = (bucket: Bucket, v: ScoreCfg): ScoreCfgWire & { bucket: Bucket } =
 // ========== GET /api/ranking/legend-curve ==========
 export async function GET() {
   try {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await getSupabaseAdmin(true)
       .from('rank_legend_curve')
       .select('bucket, base, min_last, curve_percent')
 
     if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500, headers })
     }
 
     const map = new Map<string, ScoreCfg>()
@@ -44,9 +47,9 @@ export async function GET() {
       XL: map.get('XL') || { base: 100, minLast: 10, curvePercent: 100 },
     }
 
-    return NextResponse.json({ ok: true, settings })
+    return NextResponse.json({ ok: true, settings }, { headers })
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message || 'GET failed' }, { status: 500 })
+    return NextResponse.json({ ok: false, error: e?.message || 'GET failed' }, { status: 500, headers })
   }
 }
 
@@ -57,22 +60,22 @@ export async function PUT(req: Request) {
     const settings = body?.settings as { S: ScoreCfg; M: ScoreCfg; L: ScoreCfg; XL: ScoreCfg } | null
 
     if (!settings) {
-      return NextResponse.json({ ok: false, error: 'settings missing' }, { status: 400 })
+      return NextResponse.json({ ok: false, error: 'settings missing' }, { status: 400, headers })
     }
 
     // Upsert delle 4 righe S/M/L/XL
     const rows = (['S','M','L','XL'] as Bucket[]).map(b => toRow(b, (settings as any)[b]))
 
-    const { error: upErr } = await supabaseAdmin
+    const { error: upErr } = await getSupabaseAdmin(true)
       .from('rank_legend_curve')
       .upsert(rows, { onConflict: 'bucket' })
 
     if (upErr) {
-      return NextResponse.json({ ok: false, error: upErr.message }, { status: 500 })
+      return NextResponse.json({ ok: false, error: upErr.message }, { status: 500, headers })
     }
 
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true }, { headers })
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message || 'PUT failed' }, { status: 500 })
+    return NextResponse.json({ ok: false, error: e?.message || 'PUT failed' }, { status: 500, headers })
   }
 }
