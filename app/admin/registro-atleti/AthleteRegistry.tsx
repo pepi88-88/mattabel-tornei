@@ -1,6 +1,7 @@
 'use client'
 import * as React from 'react'
 import useSWR from 'swr'
+import { matchesPlayerSearch } from '../../../lib/playerSearch'
 import { REGISTRY_REASONS,REGISTRY_REASON_IDS,registryCounterClass,type RegistryEntry,type RegistryPlayer,type RegistryReason } from '../../../lib/athleteRegistry'
 const endpoint='/api/athlete-registry'
 const get=async(url:string)=>{
@@ -9,7 +10,7 @@ const get=async(url:string)=>{
  if(!r.ok||j?.ok!==true)throw Error(j?.error||'Lettura del registro non riuscita')
  return j
 }
-const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+
 const date=(v:string|null|undefined)=>v?new Date(v.length===10?v+'T12:00:00':v).toLocaleDateString('it-IT',{timeZone:'Europe/Rome'}):'—'
 type Form={id:string;reason:RegistryReason;note:string;tournament_name:string;event_date:string;entry?:RegistryEntry}
 export default function AthleteRegistry(){
@@ -27,7 +28,7 @@ export default function AthleteRegistry(){
  const {data:detail,error:detailError,mutate:refreshDetail}=useSWR(selected?endpoint+'?player_id='+encodeURIComponent(selected):null,get,{revalidateOnFocus:true})
  const athlete=players.find(p=>p.id===selected)
  const entries:RegistryEntry[]=detail?.entries||[]
- const shown=React.useMemo(()=>players.filter(p=>(!query||normalize(p.name).includes(normalize(query)))&&(filter==='all'||filter==='active'&&p.active>0||filter==='history'&&p.history>0||filter==='archived'&&p.archived)).sort((a,b)=>(sort==='active'?b.active-a.active:0)||a.name.localeCompare(b.name,'it')),[players,query,filter,sort])
+ const shown=React.useMemo(()=>players.filter(p=>matchesPlayerSearch(p.name,query)&&(filter==='all'||filter==='active'&&p.active>0||filter==='history'&&p.history>0||filter==='archived'&&p.archived)).sort((a,b)=>(sort==='active'?b.active-a.active:0)||a.name.localeCompare(b.name,'it')),[players,query,filter,sort])
  const activeCount=players.reduce((sum,p)=>sum+p.active,0)
  const open=(p:RegistryPlayer)=>{setSelected(p.id);setForm(null);setFailure('');setMessage('')}
  const newEntry=()=>setForm({id:crypto.randomUUID(),reason:'late',note:'',tournament_name:'',event_date:''})

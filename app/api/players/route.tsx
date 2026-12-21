@@ -1,44 +1,30 @@
 // app/api/players/route.ts
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseServer'
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
+import { matchesPlayerSearch } from '../../../lib/playerSearch'
+
+export const dynamic='force-dynamic'
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   // supporta sia ?search= che ?q=
   const q = (searchParams.get('search') || searchParams.get('q') || '').trim()
 
-  const sb = supabaseAdmin()
-
-  // selezioniamo solo ciò che ci serve e costruiamo display_name lato API
-  let query = sb
-    .from('players')
-    .select('id, first_name, last_name, email')  // display_name lo costruiamo noi
-    .order('last_name', { ascending: true })
-    .order('first_name', { ascending: true })
-    .limit(200)
-
-  if (q) {
-    query = sb
-      .from('players')
-      .select('id, first_name, last_name, email')
-      .or(`last_name.ilike.%${q}%,first_name.ilike.%${q}%,email.ilike.%${q}%`)
-      .order('last_name', { ascending: true })
-      .order('first_name', { ascending: true })
-      .limit(200)
+  const sb = getSupabaseAdmin(true)
+  const query=sb.from('players').select('id, first_name, last_name, email')
+    .order('last_name',{ascending:true}).order('first_name',{ascending:true}).order('id',{ascending:true})
+  const matches:any[]=[]
+  for(let offset=0;;offset+=500){
+    const {data,error}=await query.range(offset,offset+(q?499:199))
+    if(error)return NextResponse.json({error:error.message},{status:500})
+    for(const p of data||[]){
+      if(!q||matchesPlayerSearch(p.last_name+' '+p.first_name,q)||matchesPlayerSearch(p.email||'',q))matches.push(p)
+      if(matches.length>=200)break
+    }
+    if(!q||matches.length>=200||!data||data.length<500)break
   }
-
-  const { data, error } = await query
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
-  }
-
-  // costruisci display_name: "Cognome Nome"
-  const items = (data || []).map((r: any) => ({
-    id: r.id,
-    display_name: [r.last_name, r.first_name].filter(Boolean).join(' ').trim()
-  }))
-
-  return NextResponse.json({ items })
+  return NextResponse.json({items:matches.map(p=>({id:p.id,display_name:[p.last_name,p.first_name].filter(Boolean).join(' ').trim()}))},{headers:{'Cache-Control':'private, no-store'}})
 }
 
 

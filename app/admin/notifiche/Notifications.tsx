@@ -1,6 +1,7 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
 import useSWR from 'swr'
+import { matchesPlayerSearch } from '../../../lib/playerSearch'
 import ContactImport from './ContactImport'
 const fetcher=async(url:string)=>{const r=await fetch(url,{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||'Errore');return j}
 type Player={id:string;first_name:string;last_name:string}
@@ -16,7 +17,6 @@ async function loadPrefs():Promise<Prefs>{
  try{localStorage.removeItem('mattabel-notifiche-prefs');localStorage.removeItem('mattabel-notifiche-push-templates')}catch{}
  return result
 }
-const normalize=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 
 export default function Notifications(){
  const [tab,setTabState]=useState('push'),[message,setMessage]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[tid,setTidState]=useState(''),[reveal,setReveal]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false)
@@ -76,7 +76,7 @@ export default function Notifications(){
  const playerColor=(r:Registration,p:Player)=>teamStatus(r)==='present'?'#4ade80':teamStatus(r)==='absent'?'#f87171':checked(p.id)?'#fbbf24':undefined
  const countPresent=rows.filter(r=>status(r.id)==='present').length
  const countAbsent=rows.filter(r=>status(r.id)==='absent').length
- const filteredRows=rows.filter(r=>(filter==='all'||(filter==='uncontacted'?teamStatus(r)==='untouched':teamStatus(r)===filter))&&(!teamQuery.trim()||normalize(r.label+' '+members(r).map(p=>p.first_name+' '+p.last_name+' '+p.last_name+' '+p.first_name).join(' ')).includes(normalize(teamQuery))))
+ const filteredRows=rows.filter(r=>(filter==='all'||(filter==='uncontacted'?teamStatus(r)==='untouched':teamStatus(r)===filter))&&matchesPlayerSearch(r.label+' '+members(r).map(p=>p.first_name+' '+p.last_name).join(' '),teamQuery))
  const columnPicker=<div className="mt-notify-column-picker flex flex-wrap gap-1" aria-label="Numero colonne">{([1,2,3] as const).map(n=><button key={n} type="button" className={button} style={columns===n?selected:undefined} aria-pressed={columns===n} onClick={()=>setColumns(n)}>{n} {n===1?'colonna':'colonne'}</button>)}</div>
  const gridClass='mt-notify-grid mt-notify-columns-'+columns
  async function removeDevice(id:string){if(!confirm('Rimuovere questo dispositivo dalle notifiche?'))return;setBusy(true);setError('');try{const r=await fetch('/api/notifiche/push',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});const j=await r.json();if(!r.ok)throw new Error(j.error);await refreshPush()}catch(e){setError(e instanceof Error?e.message:'Rimozione non riuscita')}finally{setBusy(false)}}
@@ -105,7 +105,7 @@ export default function Notifications(){
  {!push?.history?.length&&<p className="text-sm opacity-70">Nessun invio registrato.</p>}</div>:<>{tab==='confirm'&&<div className="card p-3 space-y-1"><label className="text-sm font-semibold" htmlFor="wa-message">Messaggio WhatsApp</label><textarea id="wa-message" className="input w-full min-h-[64px]" value={message} onChange={e=>setMessage(e.target.value)} placeholder="Scrivi il messaggio da inviare…"/><p className="text-sm opacity-70">Conferma l’invio direttamente su WhatsApp. Nome, torneo e data vengono compilati all’apertura della chat.</p>
  <div className="flex flex-wrap gap-1">{templates.map(t=><button key={t.name} type="button" className={button+' !py-1'} onClick={()=>setMessage(t.message)}>{t.name}</button>)}</div></div>}
  {tab==='contacts'?<div className="card p-2 sm:p-4 space-y-3 min-w-0"><div className="flex flex-wrap gap-2"><input className="input min-w-0 w-full sm:flex-1 sm:w-auto" placeholder="Cerca atleta" value={query} onChange={e=>setQuery(e.target.value)}/><select className="input" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Tutti</option><option value="with">Con numero</option><option value="without">Senza numero</option></select><button className={button} onClick={()=>setReveal(!reveal)}>{reveal?'Nascondi numeri':'Mostra numeri'}</button></div>
- {columnPicker}{data&&<ContactImport players={players} existing={data.contacts||[]} onSaved={()=>mutate()}/>}<div className={gridClass}>{players.filter(p=>(p.last_name+' '+p.first_name).toLowerCase().includes(query.toLowerCase())&&(filter==='all'||(filter==='with'?!!phone(p.id):!phone(p.id)))).map(p=><div key={p.id} className="mt-notify-contact border rounded-lg border-neutral-600 p-2"><div className="mt-notify-contact-inner"><strong className="mt-notify-name">{p.last_name} {p.first_name}</strong><div className="mt-notify-contact-actions"><span className="mt-notify-number">{phone(p.id)?reveal?phone(p.id):'•••• '+phone(p.id).slice(-3):'Senza numero'}</span><button disabled={busy} className={button} onClick={()=>{const n=prompt('Numero con prefisso internazionale (vuoto per rimuovere)',phone(p.id));if(n!==null)void save({kind:'contact',player_id:p.id,phone:n.replace(/[\s()-]/g,'')})}}>Modifica</button>{wa(p.id)}</div></div></div>)}</div></div>:<div className="card p-3 space-y-3">
+ {columnPicker}{data&&<ContactImport players={players} existing={data.contacts||[]} onSaved={()=>mutate()}/>}<div className={gridClass}>{players.filter(p=>matchesPlayerSearch(p.last_name+' '+p.first_name,query)&&(filter==='all'||(filter==='with'?!!phone(p.id):!phone(p.id)))).map(p=><div key={p.id} className="mt-notify-contact border rounded-lg border-neutral-600 p-2"><div className="mt-notify-contact-inner"><strong className="mt-notify-name">{p.last_name} {p.first_name}</strong><div className="mt-notify-contact-actions"><span className="mt-notify-number">{phone(p.id)?reveal?phone(p.id):'•••• '+phone(p.id).slice(-3):'Senza numero'}</span><button disabled={busy} className={button} onClick={()=>{const n=prompt('Numero con prefisso internazionale (vuoto per rimuovere)',phone(p.id));if(n!==null)void save({kind:'contact',player_id:p.id,phone:n.replace(/[\s()-]/g,'')})}}>Modifica</button>{wa(p.id)}</div></div></div>)}</div></div>:<div className="card p-3 space-y-3">
  <div className="flex flex-wrap items-center gap-2"><select aria-label="Torneo" className="input w-full min-w-0 sm:w-auto sm:flex-1" value={tid} onChange={e=>setTid(e.target.value)}><option value="">Seleziona torneo</option>{((tournaments?.items||[]).filter((t:any)=>!t.is_private)).map((t:any)=><option key={t.id} value={t.id}>{t.name} {t.event_date||''}</option>)}</select>
  {columnPicker}</div>
  {regsError&&<p role="alert">Errore caricamento iscritti</p>}
