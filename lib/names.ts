@@ -6,7 +6,7 @@
  */
 export function compactTeamLabel(value: string): string {
   const raw=String(value ?? '').trim()
-  if(!raw || !raw.includes('—') || raw==='—' || /^(Winner|Loser|Vincente|Perdente)\b/i.test(raw)) return raw
+  if(!raw || raw.includes('/') || !raw.includes('—') || raw==='—' || /^(Winner|Loser|Vincente|Perdente)\b/i.test(raw)) return raw
   const legacyPart=(part:string)=>{
     const text=part.trim()
     if(/^(IN CERCA|CDC|BYE|LOOKING)$/i.test(text))return text
@@ -71,8 +71,8 @@ const lastFromFlat = (row: any, which: 'a'|'b'): string => {
 const lastFromLabel = (row: any, which: 'a'|'b'): string => {
   const label = row?.team || row?.label || ''
   if (!label) return ''
-  const [la='', lb=''] = String(label).replace(/—/g,'/').split('/').map(s=>s.trim())
-  return lastFromString(which === 'a' ? la : lb)
+  const [la='', lb=''] = compactTeamLabel(String(label)).split('/').map(s=>s.trim())
+  return which === 'a' ? la : lb
 }
 
 /** Restituisce "CognomeA / CognomeB" per una riga iscrizione */
