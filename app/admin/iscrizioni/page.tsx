@@ -12,6 +12,8 @@ import useSWR, { useSWRConfig } from 'swr'
 import { useEffect, useMemo, useState } from 'react'
 import RegistrationList from '@/components/RegistrationList'
 import PlayerPicker, { type Player as PickerPlayer } from '@/components/PlayerPicker'
+import RegistrationRemovalDialog, { type RemovalTarget } from '../../../components/RegistrationRemovalDialog'
+import { registrationMembers, registrationSegments } from '../../../lib/athleteRegistry'
 
 const fetcher = (url: string) =>
   fetch(url, { headers: { 'x-role': 'admin' } }).then(r => r.json())
@@ -65,6 +67,11 @@ useEffect(() => {
   const key = tId ? `/api/registrations/by-tournament?tournament_id=${tId}` : null
 const { data: regs, mutate } = useSWR(key, fetcher)
 const { mutate: mutateCache } = useSWRConfig()
+const [removal,setRemoval]=useState<RemovalTarget|null>(null)
+const countsKey=tId?'/api/athlete-registry/counts?tournament_id='+encodeURIComponent(tId):null
+const {data:registryCounts,error:registryError,mutate:refreshRegistryCounts}=useSWR(countsKey,async(url:string)=>{const r=await fetch(url,{cache:'no-store'});const j=await r.json();if(!r.ok||j.ok!==true)throw Error(j.error||'Contatori non disponibili');return j},{refreshInterval:30000,revalidateOnFocus:true})
+const registryRoster=(regs?.items||[]).flatMap((r:any)=>registrationMembers(r).map(p=>p.id)).sort().join(',')
+useEffect(()=>{if(countsKey)void refreshRegistryCounts().catch(()=>{})},[countsKey,registryRoster,refreshRegistryCounts])
 
 // max squadre della tappa selezionata (normalizzato a numero >= 0)
 const maxTeamsRaw =
@@ -78,11 +85,12 @@ const items = useMemo(() => {
   return regs.items.map((r: any, idx: number) => ({
     id: r.id,
     label: r.label,
+    segments: registrationSegments(r,registryCounts?.counts||{}),
     paid: r.paid,
     // è in attesa solo se eccede la capienza (0-based → idx >= maxTeams)
     isWaiting: maxTeams > 0 ? idx >= maxTeams : false,
   }))
-}, [regs, maxTeams])
+}, [regs, maxTeams,registryCounts])
 
 
   async function onReorder(ids: string[]): Promise<boolean> {
@@ -115,15 +123,18 @@ const items = useMemo(() => {
     return true
   }
 
-  async function deleteTeam(regId: string) {
-    const res = await fetch(`/api/registrations?id=${regId}`, {
-  method: 'DELETE',
-  headers: { 'x-role': 'admin' },
-})
-
-    const js = await res.json().catch(() => ({}))
-    if (!res.ok) return alert(js?.error || 'Impossibile eliminare la squadra.')
-    mutate()
+  function deleteTeam(regId:string){
+    const row=(regs?.items||[]).find((r:any)=>r.id===regId&&r.tournament_id===tId)
+    if(!row)return alert('Iscrizione non disponibile. Aggiorna la lista.')
+    setRemoval({id:regId,tournamentId:tId,tournamentName:String(tappeVisibili.find(t=>t.id===tId)?.name||''),label:row.label,members:registrationMembers(row)})
+  }
+  async function closeRemoval(){
+    setRemoval(null)
+    await Promise.all([mutate(),refreshRegistryCounts()]).catch(()=>{})
+  }
+  async function afterRemoval(){
+    if(editingId===removal?.id)clearEditor()
+    await closeRemoval()
   }
 
 // form: 2x2 / 3x3 / 4x4
@@ -300,6 +311,7 @@ return
   return (
     <div className="mt-registrations-page space-y-4 xl:space-y-6 p-2 sm:p-3 xl:p-6">
       <h1 className="mt-registrations-title text-xl font-semibold">Iscrizioni</h1>
+      {removal&&<RegistrationRemovalDialog key={removal.id} target={removal} onClose={()=>void closeRemoval()} onRemoved={afterRemoval}/>}
       {/* intestazione */}
       <div className="mt-registrations-context flex items-end gap-3">
         <div className="flex flex-col gap-1">
@@ -461,6 +473,7 @@ return
           <h3 className="font-semibold text-lg">Iscritti</h3>
           <div className="text-xs text-neutral-400">Trascina (su touch tieni premuto) o usa Sposta</div>
         </div>
+        {registryError&&<p className="text-sm text-amber-400" role="status">Contatori interni temporaneamente non disponibili.</p>}
         <div className="mt-registrations-list"><RegistrationList key={tId} items={items} onReorder={onReorder} onDelete={deleteTeam} onEdit={startEdit} /></div>
       </div>
 

@@ -5,6 +5,7 @@ import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-p
 type Item = {
   id: string
   label: string
+  segments?: Array<{text:string;count?:number}>
   paid?: boolean
   isWaiting?: boolean
 }
@@ -110,7 +111,7 @@ export default function RegistrationList({ items, onReorder, onDelete, onEdit }:
                           ].join(' ')}
                           title={waiting ? 'In attesa' : 'Iscritto'}
                         >
-                          {it.label}
+                          {it.segments?it.segments.map((seg,i)=><React.Fragment key={i}>{seg.text}{!!seg.count&&<span className={'mt-registry-count '+(seg.count>=3?'mt-registry-red':seg.count===2?'mt-registry-orange':'mt-registry-yellow')} title={seg.count+' segnalazioni interne attive'} aria-label={seg.count+' segnalazioni interne attive'}>{seg.count}</span>}</React.Fragment>):it.label}
                         </span>
 
                         {!waiting && !it.paid && <span className="text-xs text-neutral-400">Da pagare</span>}
