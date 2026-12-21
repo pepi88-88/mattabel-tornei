@@ -4500,3 +4500,83 @@ html[data-mattabel-theme="blu"] .mt-registration-links-dialog,html[data-mattabel
   width:100%!important;min-width:0;min-height:40px;height:auto;white-space:normal;
  }
 }
+
+/* Staff tablet rail: compact touch navigation wins over the xl desktop rules.
+   The existing phone and non-touch desktop layouts are left intact. */
+@media (min-width:768px) and (max-width:1279px), (min-width:768px) and (any-pointer:coarse) {
+  html[data-mattabel-theme] .mt-staff-header{
+    top:env(safe-area-inset-top,0px)!important;
+    background:var(--mt-header,#0a1422)!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline{
+    display:flex!important;flex-wrap:nowrap!important;align-items:center!important;
+    justify-content:flex-start!important;gap:8px!important;
+    width:100%!important;max-width:100%!important;min-width:0!important;
+    height:64px!important;min-height:64px!important;
+    padding:0 max(10px,env(safe-area-inset-right,0px)) 0 max(10px,env(safe-area-inset-left,0px))!important;
+    box-sizing:border-box!important;overflow:visible!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .admin-nav-desktop{display:none!important}
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .admin-nav-tablet{
+    display:flex!important;flex:1 1 0%!important;align-items:center!important;
+    width:auto!important;min-width:0!important;max-width:100%!important;
+    height:44px!important;margin:0!important;gap:8px!important;
+    overflow:visible!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mt-tablet-name{display:none!important}
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mt-header-brand-wordmark{
+    width:140px!important;min-width:140px!important;max-width:140px!important;
+    height:44px!important;flex:0 0 140px!important;gap:6px!important;
+    padding:0 6px 0 0!important;margin:0!important;overflow:hidden!important;
+    box-sizing:border-box!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mt-admin-brand-badge{
+    width:38px!important;height:38px!important;flex:none!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mt-admin-brand-text{
+    flex:1 1 auto!important;min-width:0!important;white-space:nowrap!important;overflow:hidden!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mt-admin-brand-text>strong{font-size:16px!important}
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .admin-nav-tablet>select{
+    display:block!important;flex:1 1 0%!important;width:0!important;min-width:0!important;max-width:none!important;
+    height:44px!important;box-sizing:border-box!important;font-size:16px!important;
+    padding:0 8px!important;border-radius:8px!important;text-overflow:ellipsis;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .admin-nav-tablet>button{
+    display:inline-flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:center!important;
+    width:auto!important;min-width:0!important;height:44px!important;box-sizing:border-box!important;
+    padding:0 12px!important;font-size:13px!important;font-weight:650!important;
+    line-height:1!important;white-space:nowrap!important;gap:0!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .admin-nav-tablet>button .mt-nav-icon{display:none!important}
+  html[data-mattabel-theme] .mt-staff-header .admin-topline :is(.mt-brand-settings-link,.mt-staff-carousel-shortcut,.mt-staff-exit){
+    flex:0 0 auto!important;height:44px!important;min-height:44px!important;
+    display:inline-flex!important;align-items:center!important;justify-content:center!important;
+    padding:0 8px!important;white-space:nowrap!important;font-size:12px!important;box-sizing:border-box!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mattabel-theme-picker{
+    flex:0 0 auto!important;min-width:0!important;padding:0!important;border:0!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mattabel-theme-picker select{
+    width:78px!important;min-width:78px!important;max-width:78px!important;
+    height:44px!important;font-size:12px!important;box-sizing:border-box!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .brand-strip{height:2px!important;margin-top:0!important}
+  html[data-mattabel-theme] .mt-staff-header+.admin-header-spacer{
+    height:calc(68px + env(safe-area-inset-top,0px))!important;
+    min-height:calc(68px + env(safe-area-inset-top,0px))!important;
+    box-sizing:border-box!important;
+  }
+}
+@media (min-width:768px) and (max-width:950px){
+  html[data-mattabel-theme] .mt-staff-header .admin-topline{gap:6px!important}
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mt-header-brand-wordmark{
+    flex:0 0 42px!important;width:42px!important;min-width:42px!important;max-width:42px!important;
+    padding:0!important;border:0!important;
+  }
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .mt-admin-brand-text{display:none!important}
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .admin-nav-tablet{gap:6px!important}
+  html[data-mattabel-theme] .mt-staff-header .admin-topline .admin-nav-tablet>button{padding-inline:9px!important}
+  html[data-mattabel-theme] .mt-staff-header .admin-topline :is(.mt-brand-settings-link,.mt-staff-carousel-shortcut,.mt-staff-exit){padding-inline:6px!important}
+}
