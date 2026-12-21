@@ -2,6 +2,7 @@
 'use client'
 
 import * as React from 'react'
+import { useSWRConfig } from 'swr'
 
 type ScoreCfg = { base:number; minLast:number; curvePercent:number }
 type ScoreCfgSet = { S:ScoreCfg; M:ScoreCfg; L:ScoreCfg; XL:ScoreCfg }
@@ -27,8 +28,9 @@ const pointsOfBucket = (pos:number, total:number, mult:number, set:ScoreCfgSet) 
 /* API helpers */
 async function apiGetSettings() {
   const r = await fetch('/api/ranking/legend-curve?ts=' + Date.now(), { cache: 'no-store' })
-  if (!r.ok) return { settings: DEFAULT_SET }
-  return r.json() as Promise<{ settings: ScoreCfgSet|null }>
+  const j = await r.json()
+  if (!r.ok || j?.ok !== true || !j?.settings || !(['S','M','L','XL'] as const).every(k => j.settings[k] && ['base','minLast','curvePercent'].every(field => typeof j.settings[k][field] === 'number' && Number.isFinite(j.settings[k][field])))) throw new Error(j?.error || 'Impossibile leggere le impostazioni salvate.')
+  return j as { ok:true; settings: ScoreCfgSet }
 }
 async function apiSaveSettings(settings: ScoreCfgSet) {
   const r = await fetch('/api/ranking/legend-curve', {
@@ -36,21 +38,27 @@ async function apiSaveSettings(settings: ScoreCfgSet) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ settings, totalsFrom: 2, totalsTo: 64 }),
   })
-  if (!r.ok) throw new Error(await r.text())
-  return r.json()
+  const j = await r.json()
+  if (!r.ok || j?.ok !== true) throw new Error(j?.error || 'Salvataggio non riuscito.')
+  return j
 }
 
 
 export default function LegendAdminPage() {
+  const { mutate } = useSWRConfig()
   const [setCfg, setSetCfg] = React.useState<ScoreCfgSet>(DEFAULT_SET)
+  const [loaded, setLoaded] = React.useState(false)
+  const [saving, setSaving] = React.useState(false)
+  const [message, setMessage] = React.useState('')
+  const savingRef = React.useRef(false)
   const [totalTeams, setTotalTeams] = React.useState<number>(8)
   const [multiplier, setMultiplier] = React.useState<number>(1)
 
   React.useEffect(()=>{
     let alive = true
     apiGetSettings()
-      .then(j => { if (alive) setSetCfg(j?.settings ?? DEFAULT_SET) })
-      .catch(()=>{ if (alive) setSetCfg(DEFAULT_SET) })
+      .then(j => { if (alive) { setSetCfg(j.settings); setLoaded(true) } })
+      .catch(()=>{ if (alive) setMessage('Impossibile leggere i valori salvati. Ricarica la pagina prima di modificarli.') })
     return ()=>{ alive = false }
   },[])
 
@@ -130,18 +138,21 @@ export default function LegendAdminPage() {
             <div>
               <div className="text-xs mb-1">Punteggio 1° (BASE)</div>
               <input className="input w-full" type="number"
+                disabled={!loaded || saving}
                 value={setCfg[k].base}
                 onChange={e=>setSetCfg({...setCfg, [k]: {...setCfg[k], base: Number(e.target.value)}})} />
             </div>
             <div>
               <div className="text-xs mb-1">Punteggio ultimo (MIN_LAST)</div>
               <input className="input w-full" type="number"
+                disabled={!loaded || saving}
                 value={setCfg[k].minLast}
                 onChange={e=>setSetCfg({...setCfg, [k]: {...setCfg[k], minLast: Number(e.target.value)}})} />
             </div>
             <div>
               <div className="text-xs mb-1">Curvatura %</div>
               <input className="input w-full" type="number" step="1"
+                disabled={!loaded || saving}
                 value={setCfg[k].curvePercent}
                 onChange={e=>setSetCfg({...setCfg, [k]: {...setCfg[k], curvePercent: Number(e.target.value)}})} />
             </div>
@@ -151,19 +162,30 @@ export default function LegendAdminPage() {
         <div className="flex items-center gap-3">
           <button
             className="btn"
+            disabled={!loaded || saving}
             onClick={async ()=>{
+              if (!loaded || savingRef.current) return
+              savingRef.current = true
+              setSaving(true); setMessage('Salvataggio in corso…')
               try {
                 await apiSaveSettings(setCfg)
-                alert('Impostazioni salvate.\nAttenzione: la classifica cambierà dopo aver salvato le nuove impostazioni.')
+                const verified = await apiGetSettings()
+                setSetCfg(verified.settings)
+                await mutate('/api/ranking/legend-curve', verified, { revalidate:false })
+                const matches = (['S','M','L','XL'] as const).every(k => verified.settings[k].base === setCfg[k].base && verified.settings[k].minLast === setCfg[k].minLast && verified.settings[k].curvePercent === setCfg[k].curvePercent)
+                setMessage(matches ? '✓ Impostazioni salvate e verificate.' : 'I valori sul server sono diversi da quelli richiesti. Sono mostrati i valori effettivi: controlla e riprova.')
               } catch (e:any) {
-                alert('Errore salvataggio: ' + (e?.message || ''))
+                setMessage('Salvataggio non verificato: ' + (e?.message || 'errore') + '. Ricarica per controllare i valori effettivi.')
+              } finally {
+                savingRef.current = false; setSaving(false)
               }
             }}
           >
-            Salva impostazioni
+            {saving ? 'Salvataggio…' : 'Salva impostazioni'}
           </button>
-          <span className="text-xs text-neutral-500">Verranno rigenerate le voci 2..64 in <code>rank_legend</code>.</span>
+          <span className="text-xs text-neutral-500">Le classifiche a video utilizzano i parametri della curva salvata.</span>
         </div>
+        {message && <p role="status" className="text-sm">{message}</p>}
       </div>
 
       <div className="text-xs text-neutral-500">
