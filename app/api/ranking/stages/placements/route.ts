@@ -1,67 +1,26 @@
-import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { NextRequest, NextResponse } from 'next/server'
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
+import { authenticatedStaff } from '../../../../../lib/staffSession'
 
-export async function PUT(req: Request) {
-  const b = await req.json().catch(()=> ({}))
-  const stage_id = String(b?.stage_id || '')
-  const items: Array<{ player_id:string; position:number }> = Array.isArray(b?.items) ? b.items : []
-
-  if (!stage_id) {
-    return NextResponse.json({ ok:false, error:'stage_id required' }, { status:400 })
+export const dynamic='force-dynamic'
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const position=(v:unknown)=>v===null||(typeof v==='number'&&Number.isInteger(v)&&v>0)
+export async function PUT(req:NextRequest){
+ try{
+  if(!await authenticatedStaff(req))return NextResponse.json({ok:false,error:'Sessione staff non valida.'},{status:401})
+  const b=await req.json().catch(()=>null)
+  if(!Array.isArray(b?.changes))return NextResponse.json({ok:false,error:'Aggiorna la pagina: il vecchio salvataggio non è più supportato. Nessun risultato modificato.'},{status:409})
+  const changes=b.changes
+  if(!uuid.test(String(b.stage_id||''))||changes.length<1||changes.length>1000||
+    changes.some((c:any)=>!c||!uuid.test(String(c.player_id||''))||!position(c.position)||!position(c.previous_position))||
+    new Set(changes.map((c:any)=>c.player_id)).size!==changes.length)
+   return NextResponse.json({ok:false,error:'Piazzamenti non validi.'},{status:400})
+  const {data,error}=await getSupabaseAdmin(true).rpc('mattabel_save_rank_placements',{p_stage_id:b.stage_id,p_changes:changes})
+  if(error){
+    if(error.code==='40001')return NextResponse.json({ok:false,error:'Un piazzamento è cambiato sul server. Nessun dato sovrascritto; rileggi dal server.'},{status:409})
+    console.error('Ranking placement save',error.code,error.message)
+    return NextResponse.json({ok:false,error:'Salvataggio non riuscito. Nessun piazzamento della richiesta è stato modificato.'},{status:error.code==='22023'?400:500})
   }
-
-  const sb = supabaseAdmin
-
-  // 1) Stage
-  const { data: stg, error: e1 } = await sb
-    .from('rank_stage')
-    .select('id, total_teams, multiplier')
-    .eq('id', stage_id)
-    .maybeSingle()
-  if (e1 || !stg) {
-    return NextResponse.json({ ok:false, error: e1?.message || 'stage not found' }, { status:404 })
-  }
-
-  const total_teams = Number(stg.total_teams || 0)
-  const multiplier  = Number(stg.multiplier  || 1)
-
-  // 2) pulizia input (accetta pari merito)
-  const cleaned = items
-    .map(x => ({ player_id: String(x.player_id), position: Number(x.position) }))
-    .filter(x => x.player_id && Number.isFinite(x.position) && x.position >= 1 && x.position <= total_teams)
-
-  // 3) legenda unica (per total_teams)
-  const { data: legend, error: e2 } = await sb
-    .from('rank_legend')
-    .select('position, points')
-    .eq('total_teams', total_teams)
-    .order('position', { ascending:true })
-  if (e2) return NextResponse.json({ ok:false, error:e2.message }, { status:500 })
-
-  const pointsByPos = new Map<number, number>(legend.map(r => [Number(r.position), Number(r.points)]))
-
-  const rows = cleaned.map(it => {
-    const base = Number(pointsByPos.get(it.position) || 0)
-    return {
-      stage_id,
-      player_id: it.player_id,
-      position: it.position,
-      base_points: base,
-      multiplier,
-      points_awarded: base * multiplier,
-    }
-  })
-
-  // 4) transazione semplice: sostituisci completamente i risultati della tappa
-  //    (l’autosave manda lo snapshot completo corrente)
-  {
-    const { error } = await sb.from('rank_stage_result').delete().eq('stage_id', stage_id)
-    if (error) return NextResponse.json({ ok:false, error: error.message }, { status:500 })
-  }
-  if (rows.length) {
-    const { error } = await sb.from('rank_stage_result').insert(rows)
-    if (error) return NextResponse.json({ ok:false, error: error.message }, { status:500 })
-  }
-
-  return NextResponse.json({ ok:true, count: rows.length })
+  return NextResponse.json({ok:true,...data})
+ }catch(e){return NextResponse.json({ok:false,error:'Salvataggio non verificato. Riprova.'},{status:500})}
 }

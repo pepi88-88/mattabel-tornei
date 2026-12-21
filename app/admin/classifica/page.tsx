@@ -4,6 +4,10 @@ import * as React from 'react'
 import useSWR from 'swr'
 import StageImportDialog from '../../../components/StageImportDialog'
 import BracketRankingsLauncher from '../../../components/BracketRankingsLauncher'
+import { volatileDrafts } from '../../../lib/volatileDrafts'
+
+type PlacementChange = { player_id:string; previous_position:number|null; position:number|null }
+const placementNumber=(v:string|undefined):number|null => !v||v==='-'?null:Number(v)
 
 /** Costante usata dalle API delle edizioni (la tua GET richiede tour_id) */
 const TOUR_ID = 'GLOBAL'
@@ -14,7 +18,7 @@ type Stage   = { id: string; name: string; day: number; month: number; multiplie
 type Tot     = { player_id: string; display_name: string; points_from_stages: number; delta_points: number; total_points: number }
 type GlobalPlayer = { id: string; display_name: string }
 
-const fetcher = (u: string) => fetch(u).then(r => r.json()).catch(() => null)
+const fetcher = (u: string) => fetch(u,{cache:'no-store'}).then(r => r.ok?r.json():null).catch(() => null)
 const asNum = (v: any, d=0) => Number.isFinite(Number(v)) ? Number(v) : d
 function rowPremiumClass(rank: number) {
   if (rank === 1) {
@@ -319,42 +323,34 @@ const addPlayerById = async (p: GlobalPlayer) => {
   // mappa: stageId -> (player_id -> posizione | '-')
   const [placementsByStage, setPlacementsByStage] = React.useState<Record<string, Record<string,string>>>({})
 
-  // keep latest map in ref to evitare “stale closure” nel setTimeout
   const placementsRef = React.useRef(placementsByStage)
-  React.useEffect(()=>{ placementsRef.current = placementsByStage }, [placementsByStage])
+  const pendingRef = React.useRef<Record<string,Record<string,PlacementChange>>>({})
+  const attemptedRef = React.useRef<Record<string,PlacementChange[]>>({})
+  const savingStages = React.useRef(new Set<string>())
+  const saveTimers = React.useRef<Record<string,ReturnType<typeof setTimeout>>>({})
+  const [placementErrors,setPlacementErrors] = React.useState<Record<string,string>>({})
+  const [placementBusy,setPlacementBusy] = React.useState(0)
+  const [discarding,setDiscarding] = React.useState(false)
+  const discardingRef=React.useRef(false)
 
-  // Inizializza entry vuote per (stages x players) e pulisci orfane
+  function syncPending(stageId:string){
+    const changes=pendingRef.current[stageId]
+    const key='mattabel:ranking:pending:'+stageId
+    if(changes&&Object.keys(changes).length)volatileDrafts.setItem(key,JSON.stringify(changes))
+    else{delete pendingRef.current[stageId];volatileDrafts.removeItem(key)}
+    setPendingPlacementSaves(Object.keys(pendingRef.current).length)
+  }
+
   React.useEffect(()=>{
-    setPlacementsByStage(prev=>{
-      const next = { ...prev }
-      stages.forEach(st=>{
-        const cur = next[st.id] || {}
-        players.forEach(p=>{
-          if (cur[p.player_id] === undefined) cur[p.player_id] = '-' // default vuoto
-        })
-        next[st.id] = cur
-      })
-      const valid = new Set(stages.map(s=>s.id))
-      Object.keys(next).forEach(k=>{ if(!valid.has(k)) delete (next as any)[k] })
-      return next
-    })
-  }, [stages.map(s=>s.id).join(','), players.map(p=>p.player_id).join(',')])
-// Applica i piazzamenti salvati dal server alle select
-React.useEffect(()=>{
-  const items: Array<{stage_id:string; player_id:string; position:number}> = resRes?.items || []
-  if (!items.length) return
-  setPlacementsByStage(prev => {
-    const next = { ...prev }
-    for (const it of items) {
-      const sid = it.stage_id
-      const pid = it.player_id
-      const pos = it.position
-      if (!next[sid]) next[sid] = {}
-      next[sid][pid] = String(pos)
+    if(resRes?.ok!==true||!Array.isArray(resRes.items))return
+    const next:Record<string,Record<string,string>>={}
+    for(const it of resRes.items)(next[it.stage_id] ||= {})[it.player_id]=String(it.position)
+    for(const [sid,changes] of Object.entries(pendingRef.current)){
+      for(const ch of Object.values(changes))(next[sid] ||= {})[ch.player_id]=ch.position===null?'-':String(ch.position)
     }
-    return next
-  })
-}, [resRes?.items ? JSON.stringify(resRes.items) : '' ])
+    placementsRef.current=next
+    setPlacementsByStage(next)
+  },[editionId,resRes?.ok,JSON.stringify(resRes?.items??null)])
 
   const addStage = async () => {
     if (!editionId) return alert('Seleziona un tour')
@@ -424,43 +420,76 @@ React.useEffect(()=>{
     await refetchTotals()
   }
 
- // autosave debounced per singola tappa
-const _saveTimers = React.useRef<Record<string, any>>({})
-const setPlacement = (stageId: string, playerId: string, value: string) => {
-  setPlacementsByStage(prev => {
-    const map = { ...(prev[stageId] || {}), [playerId]: value }
-    return { ...prev, [stageId]: map }
-  })
+// Each stage has one ordered writer. Send only explicitly edited cells.
+async function flushPlacementStage(stageId:string){
+  if(discardingRef.current||savingStages.current.has(stageId)||!pendingRef.current[stageId])return
+  savingStages.current.add(stageId)
+  setPlacementBusy(savingStages.current.size)
+  setPlacementErrors(prev=>{const next={...prev};delete next[stageId];return next})
+  try{
+    while(pendingRef.current[stageId]){
+      const current=pendingRef.current[stageId]
+      const batch=attemptedRef.current[stageId]||Object.values(current).map(ch=>({...ch}))
+      attemptedRef.current[stageId]=batch
+      const r=await fetch('/api/ranking/stages/placements',{
+        method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({stage_id:stageId,changes:batch}),
+        signal:AbortSignal.timeout(15000)
+      })
+      const j=await r.json().catch(()=>null)
+      if(!r.ok||j?.ok!==true)throw new Error(j?.error||'Salvataggio non riuscito. Riprova.')
+      for(const sent of batch){
+        const live=current[sent.player_id]
+        if(!live)continue
+        if(live.position===sent.position)delete current[sent.player_id]
+        else current[sent.player_id]={...live,previous_position:sent.position}
+      }
+      delete attemptedRef.current[stageId]
+      syncPending(stageId)
+    }
+    await Promise.all([refetchTotals(),refetchResults()])
+  }catch(e:any){
+    setPlacementErrors(prev=>({...prev,[stageId]:e?.message||'Salvataggio non riuscito.'}))
+  }finally{
+    savingStages.current.delete(stageId)
+    setPlacementBusy(savingStages.current.size)
+    if(pendingRef.current[stageId]&&!attemptedRef.current[stageId]){
+      saveTimers.current[stageId]=setTimeout(()=>{delete saveTimers.current[stageId];void flushPlacementStage(stageId)},100)
+    }
+  }
+}
 
-if (_saveTimers.current[stageId]) clearTimeout(_saveTimers.current[stageId])
-else setPendingPlacementSaves(n=>n+1)
-_saveTimers.current[stageId] = setTimeout(async ()=>{
-  delete _saveTimers.current[stageId]
-  const stage = stages.find(s=>s.id===stageId)
-  if (!stage) {setPendingPlacementSaves(n=>Math.max(0,n-1));return}
-
-  const maxPos = Math.max(1, Number(stage.total_teams || 0))
-  const map = placementsRef.current[stageId] || {}
-
-  // Costruisci la lista "items" con tutte le coppie player_id/position (consenti pari merito)
-  const items = Object.entries(map)
-    .map(([pid, v]) => ({ player_id: pid, position: Number(v) }))
-    .filter(x => Number.isFinite(x.position) && x.position >= 1 && x.position <= maxPos)
-
-  try {
-    const r = await fetch('/api/ranking/stages/placements', {
-      method:'PUT',
-      headers:{ 'Content-Type':'application/json' },
-      body: JSON.stringify({ stage_id: stageId, items }) // <-- NON più "placements", ma "items"
-    })
-    if (!r.ok) throw new Error(await r.text())
-    await refetchTotals()
-    await refetchResults()
-  } catch (e:any) {
-    console.error(e)
-  } finally {setPendingPlacementSaves(n=>Math.max(0,n-1))}
-}, 400)
-};
+const setPlacement=(stageId:string,playerId:string,value:string)=>{
+  if(discardingRef.current||resRes?.ok!==true||!stages.some(s=>s.id===stageId))return
+  const previous=placementNumber(placementsRef.current[stageId]?.[playerId])
+  const position=placementNumber(value)
+  if(previous===position)return
+  const pending=pendingRef.current[stageId]||{}
+  const existing=pending[playerId]
+  pending[playerId]={player_id:playerId,previous_position:existing?existing.previous_position:previous,position}
+  pendingRef.current[stageId]=pending
+  const next={...placementsRef.current,[stageId]:{...(placementsRef.current[stageId]||{}),[playerId]:value}}
+  placementsRef.current=next
+  setPlacementsByStage(next)
+  syncPending(stageId)
+  if(saveTimers.current[stageId])clearTimeout(saveTimers.current[stageId])
+  saveTimers.current[stageId]=setTimeout(()=>{delete saveTimers.current[stageId];void flushPlacementStage(stageId)},350)
+}
+const discardPendingPlacements=async()=>{
+  if(discardingRef.current||savingStages.current.size||!window.confirm('Scartare le sole modifiche non confermate e ricaricare i piazzamenti dal server?'))return
+  discardingRef.current=true;setDiscarding(true)
+  try{
+    for(const id of Object.keys(saveTimers.current)){clearTimeout(saveTimers.current[id]);delete saveTimers.current[id]}
+    const fresh=await refetchResults()
+    if(fresh?.ok!==true||!Array.isArray(fresh.items)){alert('Impossibile rileggere Supabase. Modifiche conservate.');return}
+    for(const id of Object.keys(pendingRef.current)){
+      delete pendingRef.current[id];delete attemptedRef.current[id];syncPending(id)
+    }
+    const next:Record<string,Record<string,string>>={}
+    for(const it of fresh.items)(next[it.stage_id] ||= {})[it.player_id]=String(it.position)
+    placementsRef.current=next;setPlacementsByStage(next);setPlacementErrors({})
+  }finally{discardingRef.current=false;setDiscarding(false)}
+}
 
 // --- Calcolo punteggi & ordinamento (dopo aver caricato totals/stages/placements) ---
 const pointsForPlayer = React.useCallback((playerId: string) => {
@@ -517,12 +546,19 @@ const totalsSorted = React.useMemo(() => {
   return (
     <div className="mt-ranking-page p-2 sm:p-3 xl:p-6 space-y-6">
       <h1 className="mt-ranking-title">Classifica</h1>
+      {pendingPlacementSaves>0&&<div role="status" className="card p-3 flex flex-wrap items-center gap-3">
+        <span className={Object.keys(placementErrors).length?'text-amber-400':'text-neutral-300'}>{Object.keys(placementErrors).length?Object.values(placementErrors).join(' · '):'Salvataggio piazzamenti in corso…'}</span>
+        {Object.keys(placementErrors).length>0&&<>
+          <button className="btn btn-sm" disabled={placementBusy>0||discarding} onClick={()=>Object.keys(pendingRef.current).forEach(id=>void flushPlacementStage(id))}>Riprova</button>
+          <button className="btn btn-sm" disabled={placementBusy>0||discarding} onClick={()=>void discardPendingPlacements()}>Rileggi dal server</button>
+        </>}
+      </div>}
       {importStageId && <StageImportDialog stageId={importStageId} onClose={()=>setImportStageId('')} onSaved={async()=>{await Promise.all([refetchPlayers(),refetchTotals(),refetchResults()])}}/>}
       {/* top: genere + link legenda */}
       <div className="mt-ranking-switch-row flex flex-wrap items-center gap-3">
         <div className="mt-ranking-gender inline-flex rounded-xl overflow-hidden border border-neutral-700">
-          <button className={`px-3 py-2 text-sm ${gender==='M'?'bg-neutral-800 text-white':'bg-neutral-900 text-neutral-300'}`} onClick={()=>setGender('M')}>Maschile</button>
-          <button className={`px-3 py-2 text-sm ${gender==='F'?'bg-neutral-800 text-white':'bg-neutral-900 text-neutral-300'}`} onClick={()=>setGender('F')}>Femminile</button>
+          <button className={`px-3 py-2 text-sm ${gender==='M'?'bg-neutral-800 text-white':'bg-neutral-900 text-neutral-300'}`} disabled={pendingPlacementSaves>0} onClick={()=>setGender('M')}>Maschile</button>
+          <button className={`px-3 py-2 text-sm ${gender==='F'?'bg-neutral-800 text-white':'bg-neutral-900 text-neutral-300'}`} disabled={pendingPlacementSaves>0} onClick={()=>setGender('F')}>Femminile</button>
         </div>
         <BracketRankingsLauncher />
         <a className="btn btn-outline btn-sm" href="/admin/classifica/legenda">Legenda punti</a>
@@ -532,14 +568,14 @@ const totalsSorted = React.useMemo(() => {
       <div className="mt-ranking-tour card p-4 space-y-3">
         <div className="text-sm font-semibold">Tour</div>
         <div className="mt-ranking-tour-form flex flex-wrap items-center gap-2">
-          <select className="input w-80" value={editionId} onChange={e=>setEditionId(e.target.value)}>
+          <select className="input w-80" disabled={pendingPlacementSaves>0} value={editionId} onChange={e=>setEditionId(e.target.value)}>
             <option value="">— seleziona —</option>
             {editions.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
           <input className="input w-72" placeholder="Nome tour (crea/rinomina)" value={tourNameInput} onChange={e=>setTourNameInput(e.target.value)} />
-          <button className="btn" onClick={createEdition}>Crea</button>
+          <button className="btn" disabled={pendingPlacementSaves>0} onClick={createEdition}>Crea</button>
           <button className="btn" onClick={renameEdition} disabled={!editionId}>Rinomina</button>
-          <button className="btn" onClick={deleteEdition} disabled={!editionId}>Elimina</button>
+          <button className="btn" onClick={deleteEdition} disabled={!editionId||pendingPlacementSaves>0}>Elimina</button>
         </div>
         <div className="text-xs text-neutral-500">Suggerimento: crea il tour, selezionalo nella tendina, poi rinominalo se serve.</div>
       </div>
@@ -642,7 +678,7 @@ const totalsSorted = React.useMemo(() => {
               <option value="last">Solo ultima tappa</option>
               <option value="all">Tutte le tappe</option>
             </select>
-            <button className="btn btn-sm" onClick={()=>refetchTotals()}>Aggiorna</button>
+            <button className="btn btn-sm" onClick={()=>void Promise.all([refetchStages(),refetchPlayers(),refetchTotals(),refetchResults()])}>Aggiorna</button>
           </div>
         </div>
 
@@ -671,7 +707,7 @@ const totalsSorted = React.useMemo(() => {
                       <button className="btn btn-xs mt-1 border border-orange-400/60 text-orange-300" disabled={!!editingMultiplier||pendingPlacementSaves>0||!resRes||!plRes} onClick={()=>setImportStageId(st.id)} title="Importa partecipanti o risultati da uno o due tornei">Importa da torneo</button>
                       <button className="btn btn-xs mt-1" disabled={!!editingMultiplier||pendingPlacementSaves>0} onClick={()=>changeMultiplier(st)} title="Modifica il coefficiente senza cambiare i piazzamenti">{editingMultiplier===st.id?'Salvataggio…':'Modifica coefficiente'}</button>
                       <button
-                        disabled={!!editingMultiplier}
+                        disabled={!!editingMultiplier||pendingPlacementSaves>0}
                         className="mt-ranking-stage-remove btn btn-xs mt-1"
                         onClick={() => deleteStage(st.id, st.name)}
                         title="Elimina tappa"
@@ -703,6 +739,7 @@ const totalsSorted = React.useMemo(() => {
           <span className="truncate">{r.display_name}</span>
           <button
             className="mt-ranking-remove-player btn btn-xs"
+            disabled={pendingPlacementSaves>0}
             onClick={async () => {
               if (!editionId) return
               if (
@@ -762,7 +799,7 @@ const totalsSorted = React.useMemo(() => {
               <select
                 className="input w-20 text-center px-0"
                 value={cur}
-                disabled={!!editingMultiplier}
+                disabled={!!editingMultiplier||!!importStageId||discarding||resRes?.ok!==true}
                 onChange={e => setPlacement(st.id, r.player_id, e.target.value)}
                 title="Posizione"
               >

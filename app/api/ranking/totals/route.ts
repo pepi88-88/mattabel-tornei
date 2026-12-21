@@ -1,18 +1,22 @@
 import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin'
+export const dynamic='force-dynamic'
+export const revalidate=0
+export const fetchCache='force-no-store'
+const headers={'Cache-Control':'private, no-store, no-cache, max-age=0, must-revalidate','CDN-Cache-Control':'no-store'}
 
 /** GET ?edition_id=... -> classifica ordinata per totale */
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const edition_id = searchParams.get('edition_id') || ''
-  if (!edition_id) return NextResponse.json({ ok:false, error:'edition_id required' }, { status:400 })
+  if (!edition_id) return NextResponse.json({ ok:false, error:'edition_id required' }, { status:400,headers })
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin(true)
     .from('rank_totals_v')
     .select('player_id, display_name, points_from_stages, delta_points, total_points')
     .eq('edition_id', edition_id)
     .order('total_points', { ascending: false })
 
-  if (error) return NextResponse.json({ ok:false, error:error.message }, { status:500 })
-  return NextResponse.json({ ok:true, items: data })
+  if (error) return NextResponse.json({ ok:false, error:error.message }, { status:500,headers })
+  return NextResponse.json({ ok:true, items: data },{headers})
 }

@@ -59,7 +59,7 @@ export async function PUT(req: Request) {
     const body = await req.json().catch(() => ({}))
     const settings = body?.settings as { S: ScoreCfg; M: ScoreCfg; L: ScoreCfg; XL: ScoreCfg } | null
 
-    if (!settings) {
+    if (!settings || !(['S','M','L','XL'] as Bucket[]).every(k=>settings[k]&&[settings[k].base,settings[k].minLast,settings[k].curvePercent].every(v=>typeof v==='number'&&Number.isFinite(v)))) {
       return NextResponse.json({ ok: false, error: 'settings missing' }, { status: 400, headers })
     }
 
@@ -67,8 +67,7 @@ export async function PUT(req: Request) {
     const rows = (['S','M','L','XL'] as Bucket[]).map(b => toRow(b, (settings as any)[b]))
 
     const { error: upErr } = await getSupabaseAdmin(true)
-      .from('rank_legend_curve')
-      .upsert(rows, { onConflict: 'bucket' })
+      .rpc('mattabel_save_rank_curve', { p_settings: rows })
 
     if (upErr) {
       return NextResponse.json({ ok: false, error: upErr.message }, { status: 500, headers })

@@ -12,7 +12,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok:false, error:'edition_id required' }, { status:400 })
     }
 
-   const { data, error } = await supabase
+   const { data, error } = await getSupabaseAdmin(true)
   .from('rank_stage')
   .select('id, edition_id, name, day, month, multiplier, total_teams, created_at')
   .eq('edition_id', edition_id)
@@ -22,7 +22,7 @@ export async function GET(req: Request) {
       // esponiamo l’errore per capire subito la causa (RLS/permessi/colonne)
       return NextResponse.json({ ok:false, error: error.message }, { status:500 })
     }
-    return NextResponse.json({ ok:true, items: data ?? [] })
+    return NextResponse.json({ ok:true, items: data ?? [] },{headers:{'Cache-Control':'private, no-store, no-cache, max-age=0, must-revalidate','CDN-Cache-Control':'no-store'}})
   } catch (e:any) {
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
   }
