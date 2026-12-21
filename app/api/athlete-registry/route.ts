@@ -58,7 +58,15 @@ export async function POST(req:NextRequest){
    if(error)throw error
    return reply({ok:true,count:data?.length||0})
   }
-  if(!['add','edit','void'].includes(b.action)||!uuid(b.id))return reply({error:'Operazione non valida'},400)
+  if(!['add','edit','void','delete'].includes(b.action)||!uuid(b.id))return reply({error:'Operazione non valida'},400)
+  // Correct erroneous entries without changing registrations or other records.
+  if(b.action==='delete'){
+   if(b.confirm_delete!==true||typeof b.updated_at!=='string'||!Number.isFinite(Date.parse(b.updated_at)))return reply({error:'Conferma di eliminazione o versione della voce non valida'},400)
+   const {data,error}=await db.from('athlete_registry_entries').delete().eq('id',b.id).eq('player_id',b.player_id).eq('updated_at',b.updated_at).select('id')
+   if(error)throw error
+   if(data?.length!==1)return reply({error:'Voce non disponibile o modificata. Ricarica lo storico.'},409)
+   return reply({ok:true})
+  }
   const note=typeof b.note==='string'?b.note.trim():''
   const name=typeof b.tournament_name==='string'?b.tournament_name.trim():''
   const date=typeof b.event_date==='string'?b.event_date:''
